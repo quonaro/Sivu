@@ -40,8 +40,9 @@ same row layout as Vihko.
 Screens cover the core scan-to-shelf flow:
 
 1. **Scan** — camera preview with a dashed guide frame (narrow for the spine,
-   cover portrait for front/back; `Корешок / Передняя / Задняя` side chips in
-   the add flow), "Совмести корешок с рамкой" / cover hint, gallery import,
+   cover portrait for front/back; icon `Корешок / Передняя / Задняя` side
+   chips in the add flow on both capture and crop, so gallery photos keep the
+   choice), "Совмести корешок с рамкой" / cover hint, gallery import,
    shutter.
 2. **Crop** — "Границы снимка": four draggable corner handles, "Переснять" /
    "Готово".

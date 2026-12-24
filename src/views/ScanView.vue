@@ -23,6 +23,7 @@ import ScanCaptureControls from '../components/ScanCaptureControls.vue'
 import ScanConfirmPanel from '../components/ScanConfirmPanel.vue'
 import ScanCropStage from '../components/ScanCropStage.vue'
 import ScanSearchPanel from '../components/ScanSearchPanel.vue'
+import ScanSidePicker from '../components/ScanSidePicker.vue'
 import Modal from '../components/Modal.vue'
 
 const { t } = useI18n()
@@ -56,7 +57,6 @@ const photoEdit = computed(() => store.photoEdit)
 // Side being scanned in the add-book flow; re-shooting an existing book photo
 // fixes the target side instead (front/back/spine from the sheet or confirm).
 const scanSide = ref<PhotoSide>('spine')
-const SCAN_SIDES: PhotoSide[] = ['spine', 'front', 'back']
 const activeSide = computed<PhotoSide>(() => {
   if (photoEdit.value) return photoEdit.value.side
   if (editingCoverScan.value) return editingCoverScan.value
@@ -117,6 +117,12 @@ function chooseScanSide(side: PhotoSide) {
   if (scanSide.value === side) return
   tapFeedback()
   scanSide.value = side
+  // A gallery photo is already in the crop editor: re-aim the quad for the
+  // newly chosen side there instead of touching the live tracker.
+  if (step.value === 'crop') {
+    void aimCrop(side)
+    return
+  }
   tracker.reset()
   if (videoReady.value) detectOnce()
 }
@@ -358,6 +364,19 @@ function pickFound(meta: Parameters<typeof pick>[0]) {
   step.value = 'confirm'
 }
 
+async function aimCrop(side: PhotoSide) {
+  resetCrop(sideQuad(side))
+  const img = new Image()
+  img.src = photo.value
+  await img.decode().catch(() => undefined)
+  // The user may have switched sides or left the crop while it decoded.
+  if (step.value !== 'crop' || activeSide.value !== side) return
+  const rect = img.naturalWidth ? analyze(img, img.naturalWidth, img.naturalHeight) : null
+  if (rect) setCrop(rect)
+  if (img.naturalWidth)
+    void refineCrop(img, img.naturalWidth, img.naturalHeight, quadBounds(corners))
+}
+
 async function onFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -368,15 +387,8 @@ async function onFile(event: Event) {
   photo.value = await readFileAsDataURL(file)
   input.value = ''
   stopCamera()
-  resetCrop(sideQuad(activeSide.value))
   step.value = 'crop'
-  const img = new Image()
-  img.src = photo.value
-  await img.decode().catch(() => undefined)
-  const rect = img.naturalWidth ? analyze(img, img.naturalWidth, img.naturalHeight) : null
-  if (rect) setCrop(rect)
-  if (img.naturalWidth)
-    void refineCrop(img, img.naturalWidth, img.naturalHeight, quadBounds(corners))
+  await aimCrop(activeSide.value)
 }
 
 // --- crop ------------------------------------------------------------------
@@ -624,25 +636,7 @@ function close() {
         <button type="button" class="scan__close" @click="leaveCapture">
           <AppIcon name="close" />
         </button>
-        <div
-          v-if="canChooseSide"
-          class="scan__kinds"
-          role="group"
-          :aria-label="t('scan.scanWhat')"
-        >
-          <button
-            v-for="side in SCAN_SIDES"
-            :key="side"
-            type="button"
-            class="scan__kind"
-            :class="{ 'scan__kind--active': scanSide === side }"
-            :data-side="side"
-            :aria-pressed="scanSide === side"
-            @click="chooseScanSide(side)"
-          >
-            {{ t(`scan.side.${side}`) }}
-          </button>
-        </div>
+        <ScanSidePicker v-if="canChooseSide" :side="scanSide" @choose="chooseScanSide" />
         <template v-if="!cameraError && videoReady">
           <div
             class="scan__frame"
@@ -683,6 +677,14 @@ function close() {
       @close="cancelCrop"
       @confirm="finishCrop"
       @handle-down="onHandleDown"
+    />
+
+    <!-- Gallery photos skip the live preview, so the side choice lives on the crop too. -->
+    <ScanSidePicker
+      v-if="step === 'crop' && canChooseSide"
+      class="scan__kinds--crop"
+      :side="scanSide"
+      @choose="chooseScanSide"
     />
 
     <!-- confirm -->

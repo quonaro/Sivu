@@ -90,6 +90,19 @@ defineProps<{ name: IconName }>()
       <path d="M6 5a2 2 0 0 1 2-2h11v16H8a2 2 0 0 1-2-2Z" />
       <path d="M6 17a2 2 0 0 1 2-2h11" />
     </template>
+    <template v-else-if="name === 'book-spine'">
+      <rect x="8" y="3" width="8" height="18" rx="1.5" />
+      <path d="M8 7.5h8M8 16.5h8" />
+    </template>
+    <template v-else-if="name === 'book-front'">
+      <rect x="5.5" y="3" width="13" height="18" rx="2" />
+      <rect x="8.5" y="6.5" width="7" height="5" rx="1" />
+      <path d="M9 15h6" />
+    </template>
+    <template v-else-if="name === 'book-back'">
+      <rect x="5.5" y="3" width="13" height="18" rx="2" />
+      <path d="M9 7h6M9 10.5h6M9 14h4M9 17h5" />
+    </template>
     <template v-else-if="name === 'shelf'">
       <path d="M3 19h18" />
       <rect x="5" y="10" width="4.5" height="9" rx="1" />

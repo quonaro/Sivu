@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -524,6 +526,57 @@ describe('ScanView capture flow', () => {
       }),
     )
     expect(mocks.addBook.mock.calls[0][0].spine).toBeUndefined()
+  })
+
+  it('keeps the side choice in the gallery crop and saves the side picked there', async () => {
+    mocks.detect.mockReturnValue(null)
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    const icons = wrapper.findAll('.scan__kind').map((tab) => tab.find('svg.icon').html())
+    expect(icons).toHaveLength(3)
+    expect(icons.every(Boolean)).toBe(true)
+    expect(new Set(icons).size).toBe(3)
+
+    const fileInput = wrapper.findAll('input[type="file"]')[0]
+    if (!fileInput) throw new Error('Expected the photo file input')
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [new File(['photo'], 'back.jpg', { type: 'image/jpeg' })],
+    })
+    await fileInput.trigger('change')
+    await flushPromises()
+
+    // A gallery photo opens the crop directly, yet the side tabs stay there.
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    const cropTabs = wrapper.findAll('.scan__kinds--crop .scan__kind')
+    expect(cropTabs).toHaveLength(3)
+    expect(cropTabs.every((tab) => tab.find('svg.icon').exists())).toBe(true)
+    expect(wrapper.find('.scan__kinds--crop .scan__kind--active').attributes('data-side')).toBe(
+      'spine',
+    )
+    let handles = wrapper.findAll('.crop__handle')
+    expect(Number.parseFloat((handles[0].element as HTMLElement).style.left)).toBeCloseTo(30, 3)
+
+    await wrapper.find('.scan__kinds--crop .scan__kind[data-side="back"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.scan__kinds--crop .scan__kind--active').attributes('data-side')).toBe(
+      'back',
+    )
+    handles = wrapper.findAll('.crop__handle')
+    expect(Number.parseFloat((handles[0].element as HTMLElement).style.left)).toBeCloseTo(20, 3)
+    expect(Number.parseFloat((handles[0].element as HTMLElement).style.top)).toBeCloseTo(5, 3)
+
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('coverBack')).toBe('data:image/jpeg;base64,shot')
+    expect(book.props('cover')).toBeUndefined()
+    expect(book.props('spine')).toBeUndefined()
+    expect(mocks.recognizeSpine).not.toHaveBeenCalled()
   })
 
   it('keeps a scanned front cover when the online lookup finds a cover', async () => {
@@ -1093,5 +1146,27 @@ describe('ScanView external search', () => {
     expect(wrapper.find('.scan__search').exists()).toBe(false)
     expect(wrapper.find('.scan__shutter').exists()).toBe(true)
     expect(mocks.openCamera).toHaveBeenCalledTimes(before + 1)
+  })
+})
+
+describe('ScanView capture framing CSS', () => {
+  const css = readFileSync(resolve('src/style.css'), 'utf8')
+  const rule = (selector: string) =>
+    css.match(
+      new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[\\s\\S]*?\\n\\}`),
+    )?.[0] ?? ''
+
+  it('keeps the guide frame above the capture hint instead of overlapping it', () => {
+    const frame = rule('.scan__frame')
+    expect(frame).toContain('bottom: calc(172px + var(--safe-bottom))')
+    expect(frame).not.toContain('height: 76%')
+    expect(rule('.scan__hint')).toContain('bottom: calc(126px + var(--safe-bottom))')
+  })
+
+  it('keeps the cover guide smaller too and clear of the hint', () => {
+    expect(rule('.scan__frame')).toContain('width: min(32%, 150px)')
+    const cover = rule('.scan__frame--cover')
+    expect(cover).toContain('bottom: auto')
+    expect(cover).toContain('height: min(55%, calc(100% - 200px))')
   })
 })

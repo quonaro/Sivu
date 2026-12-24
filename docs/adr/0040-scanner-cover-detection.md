@@ -35,11 +35,13 @@ chosen through the editor was recognized correctly.
   `pairReach` from 28% to 46% so the pure-JS outline detector finds both narrow
   spines and wide front/back cover portraits; fixtures stay unchanged and a
   cover portrait test is shared by both sides.
-- The capture screen in the add-book flow offers `Корешок / Передняя / Задняя`
-  chips. Fixed-side flows (sheet photo edit and confirm-screen re-shoot) keep
-  their target side and hide the chips. The guide frame switches between the
-  narrow spine frame and a 132:200 cover portrait, and the crop fallback aim
-  uses `COVER_AIM_QUAD` for covers.
+- The add-book scanner offers icon-labelled `Корешок / Передняя / Задняя`
+  chips on the capture preview and in the crop editor. Fixed-side flows (sheet
+  photo edit and confirm-screen re-shoot) keep their target side and hide the
+  chips. Because gallery photos skip the live preview, the crop editor keeps the
+  chips and re-aims/refines the quad for the newly chosen side. The guide frame
+  switches between the narrow spine frame and a 132:200 cover portrait, and the
+  crop fallback aim uses `COVER_AIM_QUAD` for covers.
 - A crop confirmed as front/back cover is stored via `setCoverPhoto` (`cover` /
   `coverBack`) instead of `spine`; front-cover scans also feed title OCR and
   keep the scanned photo even when the automatic lookup returns an online
@@ -53,5 +55,7 @@ chosen through the editor was recognized correctly.
   ONNX auto-bounds, manual four-corner adjustment, straighten and normalize.
 - Adding a book can start from a front or back cover photo; the confirm 3D
   preview still offers tapping the remaining face or spine to scan them next.
+- Gallery imports show the same side chips in the crop editor and switching a
+  side there updates which face the cropped photo is stored as.
 - Covered by `src/engine/detect.test.ts`, `engine/detect_test.go`,
   `src/scanCropDetect.test.ts` and `src/views/ScanView.test.ts`.

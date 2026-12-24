@@ -3226,10 +3226,10 @@ body:has(.drag-ghost) {
 
 .scan__frame {
   position: absolute;
-  top: 8%;
+  top: 9%;
+  bottom: calc(172px + var(--safe-bottom));
   left: 50%;
-  width: min(36%, 165px);
-  height: 76%;
+  width: min(32%, 150px);
   transform: translateX(-50%);
   border: 2px dashed rgb(255 252 246 / 80%);
   border-radius: 10px;
@@ -3252,8 +3252,9 @@ body:has(.drag-ghost) {
 
 /* A front/back cover is a much wider portrait than a spine. */
 .scan__frame--cover {
+  bottom: auto;
   width: auto;
-  height: 66%;
+  height: min(55%, calc(100% - 200px));
   aspect-ratio: 132 / 200;
   max-width: 86%;
 }
@@ -3262,30 +3263,67 @@ body:has(.drag-ghost) {
   position: absolute;
   z-index: 2;
   top: 18px;
-  left: 50%;
+  left: calc(66px + var(--safe-left));
+  right: calc(8px + var(--safe-right));
   display: flex;
-  gap: 6px;
-  padding: 4px;
+  justify-content: center;
+  gap: 3px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 3px;
   border-radius: 999px;
   background: rgb(20 16 13 / 60%);
-  transform: translateX(-50%);
+}
+
+.scan__kinds--crop {
+  z-index: 3;
+  top: calc(18px + var(--safe-top));
 }
 
 .scan__kind {
-  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  padding: 6px 9px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: rgb(255 252 246 / 78%);
   font-family: var(--font-ui);
   font-size: 12px;
+  line-height: 1.25;
   white-space: nowrap;
+}
+
+.scan__kind .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
 }
 
 .scan__kind--active {
   background: #fffcf6;
   color: #3a2f28;
   font-weight: 600;
+}
+
+@media (max-width: 350px) {
+  .scan__kinds {
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .scan__kind {
+    gap: 3px;
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+
+  .scan__kind .icon {
+    width: 13px;
+    height: 13px;
+  }
 }
 
 .scan__hint {
