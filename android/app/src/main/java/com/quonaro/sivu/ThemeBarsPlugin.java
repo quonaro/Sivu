@@ -30,6 +30,8 @@ public class ThemeBarsPlugin extends Plugin {
     public void setTheme(PluginCall call) {
         final String background = call.getString("background", DEFAULT_BG);
         final boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+        final Boolean navigationDarkValue = call.getBoolean("navigationDark", dark);
+        final boolean navigationDark = navigationDarkValue == null ? dark : navigationDarkValue;
         final boolean persist = Boolean.TRUE.equals(call.getBoolean("persist", true));
         final Activity activity = getActivity();
         if (activity == null) {
@@ -40,7 +42,7 @@ public class ThemeBarsPlugin extends Plugin {
             save(getContext(), background, dark);
         }
         activity.runOnUiThread(() -> {
-            apply(activity, background, dark);
+            apply(activity, background, dark, navigationDark);
             call.resolve();
         });
     }
@@ -50,7 +52,7 @@ public class ThemeBarsPlugin extends Plugin {
         SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String background = prefs.getString(KEY_BG, DEFAULT_BG);
         boolean dark = prefs.getBoolean(KEY_DARK, false);
-        apply(activity, background, dark);
+        apply(activity, background, dark, dark);
     }
 
     private static void save(Context context, String background, boolean dark) {
@@ -62,7 +64,7 @@ public class ThemeBarsPlugin extends Plugin {
             .apply();
     }
 
-    private static void apply(Activity activity, String background, boolean dark) {
+    private static void apply(Activity activity, String background, boolean statusDark, boolean navigationDark) {
         Window window = activity.getWindow();
         View decor = window.getDecorView();
         // The bars themselves stay transparent and show the WebView's themed
@@ -72,8 +74,8 @@ public class ThemeBarsPlugin extends Plugin {
         window.setNavigationBarColor(Color.TRANSPARENT);
         decor.setBackgroundColor(parseColor(background));
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
-        controller.setAppearanceLightStatusBars(!dark);
-        controller.setAppearanceLightNavigationBars(!dark);
+        controller.setAppearanceLightStatusBars(!statusDark);
+        controller.setAppearanceLightNavigationBars(!navigationDark);
     }
 
     private static int parseColor(String value) {

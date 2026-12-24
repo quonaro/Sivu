@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { browseBooks, lookupByISBN, searchBooks, toISBN13, type Metadata } from '../metadata'
 import AppIcon from './AppIcon.vue'
 import BookResultList from './BookResultList.vue'
+import Modal from './Modal.vue'
+
+const props = defineProps<{ open: boolean }>()
 
 const emit = defineEmits<{
   close: []
@@ -46,9 +49,33 @@ async function loadBrowse(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void loadBrowse()
-})
+function reset(): void {
+  browseToken++
+  searchToken++
+  query.value = ''
+  results.value = []
+  browse.value = []
+  loadingBrowse.value = false
+  searching.value = false
+  showingBrowse.value = true
+  message.value = ''
+}
+
+// The modal is mounted with the scanner: load the starter list only when it
+// opens and drop the previous query/results when it closes, like the previous
+// full-screen search page did on mount/unmount.
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      reset()
+      void loadBrowse()
+    } else {
+      reset()
+    }
+  },
+  { immediate: true },
+)
 
 watch(query, (value) => {
   message.value = ''
@@ -86,16 +113,24 @@ async function runSearch(): Promise<void> {
 </script>
 
 <template>
-  <div class="scan__search">
-    <header class="scan__head">
-      <button type="button" class="round-btn" :aria-label="t('scan.cancel')" @click="emit('close')">
-        <AppIcon name="back" />
+  <Modal
+    :open="open"
+    :title="t('scan.searchTitle')"
+    class="scan__search-modal"
+    @close="emit('close')"
+  >
+    <template #header>
+      <button
+        type="button"
+        class="icon-btn scan__search-close"
+        :aria-label="t('scan.cancel')"
+        @click="emit('close')"
+      >
+        <AppIcon name="close" />
       </button>
-      <h1>{{ t('scan.searchTitle') }}</h1>
-      <span class="scan__head-spacer" />
-    </header>
+    </template>
 
-    <div class="scan__search-body">
+    <div class="scan__search">
       <form class="scan__search-form" @submit.prevent="runSearch">
         <input
           v-model="query"
@@ -124,5 +159,5 @@ async function runSearch(): Promise<void> {
 
       <BookResultList :results="results" @pick="emit('pick', $event)" />
     </div>
-  </div>
+  </Modal>
 </template>

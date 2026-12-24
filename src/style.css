@@ -181,6 +181,14 @@ h3 {
   isolation: isolate;
 }
 
+/* The scanner is dark and full-bleed: its own stage/editor paints behind the
+   transparent status bar, while its controls keep a safe-area offset so the
+   system bar never overlaps them. */
+.app:has(.scan) {
+  padding-top: 0;
+  background: #14100d;
+}
+
 .app--wallpaper::before {
   content: "";
   position: fixed;
@@ -3226,7 +3234,7 @@ body:has(.drag-ghost) {
 
 .scan__frame {
   position: absolute;
-  top: 9%;
+  top: calc(var(--safe-top) + 9%);
   bottom: calc(172px + var(--safe-bottom));
   left: 50%;
   width: min(32%, 150px);
@@ -3262,7 +3270,7 @@ body:has(.drag-ghost) {
 .scan__kinds {
   position: absolute;
   z-index: 2;
-  top: 18px;
+  top: calc(18px + var(--safe-top));
   left: calc(66px + var(--safe-left));
   right: calc(8px + var(--safe-right));
   display: flex;
@@ -3277,7 +3285,6 @@ body:has(.drag-ghost) {
 
 .scan__kinds--crop {
   z-index: 3;
-  top: calc(18px + var(--safe-top));
 }
 
 .scan__kind {
@@ -3344,7 +3351,7 @@ body:has(.drag-ghost) {
 .scan__close {
   position: absolute;
   z-index: 2;
-  top: 14px;
+  top: calc(14px + var(--safe-top));
   left: calc(14px + var(--safe-left));
   display: grid;
   place-items: center;
@@ -3572,29 +3579,38 @@ body:has(.drag-ghost) {
   }
 }
 
-/* search (external catalogs from the capture screen) */
+/* search (external catalogs, opened as a modal over capture/confirm) */
+
+.modal.scan__search-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: min(86dvh, 720px);
+  overflow: hidden;
+}
+
+.scan__search-modal .modal__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.scan__search-modal .modal__title {
+  margin: 0;
+}
+
+.scan__search-close {
+  flex: none;
+}
 
 .scan__search {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  background: #14100d;
-  color: #fffcf6;
-}
-
-.scan__head-spacer {
-  width: 40px;
-}
-
-.scan__search-body {
-  flex: 1;
-  min-height: 0;
   overflow-y: auto;
-  padding: 16px 16px calc(20px + var(--safe-bottom));
-  border-radius: 24px 24px 0 0;
-  background: var(--paper);
-  color: var(--ink);
+  padding-bottom: 2px;
 }
 
 .scan__search-form {

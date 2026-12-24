@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { store, updateBook } from '../store'
-import { appliedThemeMode, restoreThemeBars, syncCropBars } from '../theme'
+import { appliedThemeMode, restoreThemeBars, syncScanBars } from '../theme'
 import { bookSizeFromSpine } from '../bookSize'
 import { openCamera, waitForLiveFrames, watchTrackEnd, type CameraErrorReason } from '../camera'
 import { tapFeedback } from '../haptics'
@@ -28,9 +28,13 @@ import Modal from '../components/Modal.vue'
 
 const { t } = useI18n()
 
-type Step = 'capture' | 'crop' | 'confirm' | 'search'
+type Step = 'capture' | 'crop' | 'confirm'
 
 const step = ref<Step>('capture')
+// Search is a modal over the current step; searchFrom remembers where it was
+// opened so cancelling returns to the same capture/confirm state.
+const searchOpen = ref(false)
+const searchFrom = ref<'capture' | 'confirm'>('capture')
 const video = ref<HTMLVideoElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -199,23 +203,31 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', refreshSystemBars)
-  setSystemBars(false)
+  restoreThemeBars()
   stopCamera()
 })
 
-// The crop editor is full-screen dark, so the status/navigation bars need
-// light icons on its own background there; outside crop they follow the
-// active app theme and background.
+// Search is a modal over the current step (capture or confirm): the step
+// itself is never replaced, so cancelling it returns to the same state.
+// Outside crop the scanner paints its own dark surface behind the status bar
+// (camera stage or search/confirm backdrop), so the bars need light icons
+// there. The bottom bar stays light when a light sheet (search/confirm) covers
+// the bottom edge, and dark for the full-screen camera/crop.
 function refreshSystemBars() {
-  setSystemBars(step.value === 'crop')
+  const lightBottom = searchOpen.value || step.value === 'confirm'
+  syncScanBars(!lightBottom)
 }
 
-function setSystemBars(cropDark: boolean) {
-  if (cropDark) syncCropBars()
-  else restoreThemeBars()
-}
-
-watch([step, appliedThemeMode], refreshSystemBars)
+watch([step, searchOpen, appliedThemeMode], refreshSystemBars, { immediate: true })
+// A photo crop dialog opened from confirm forces its own dark bars; once it
+// closes, put the scanner's bars back.
+watch(
+  editingCover,
+  (value) => {
+    if (!value) refreshSystemBars()
+  },
+  { flush: 'post' },
+)
 
 // --- live frame ------------------------------------------------------------
 
@@ -327,26 +339,21 @@ function openGallery() {
   fileInput.value?.click()
 }
 
-const searchFrom = ref<'capture' | 'confirm'>('capture')
-
 function openSearch(from: 'capture' | 'confirm' = 'capture') {
   tapFeedback()
   cancelAuto()
-  stopCamera()
+  if (step.value === 'capture') stopCamera()
   searchFrom.value = from
-  step.value = 'search'
+  searchOpen.value = true
 }
 
 function cancelSearch() {
-  if (searchFrom.value === 'confirm') step.value = 'confirm'
-  else if (editingSpine.value) cancelSpineEdit()
-  else {
-    step.value = 'capture'
-    void startCamera()
-  }
+  searchOpen.value = false
+  if (searchFrom.value === 'capture' && step.value === 'capture') void startCamera()
 }
 
 function pickFound(meta: Parameters<typeof pick>[0]) {
+  searchOpen.value = false
   if (searchFrom.value === 'capture') {
     reset()
     editingSpine.value = false
@@ -592,6 +599,7 @@ function close() {
   coverSourceOpen.value = false
   pendingPhotoTarget.value = null
   store.photoEdit = null
+  searchOpen.value = false
   store.view = 'library'
   if (reopen) store.activeBookId = reopen
 }
@@ -657,13 +665,6 @@ function close() {
         @find="openSearch"
       />
     </template>
-
-    <!-- search -->
-    <ScanSearchPanel
-      v-else-if="step === 'search'"
-      @close="cancelSearch"
-      @pick="pickFound"
-    />
 
     <!-- crop -->
     <ScanCropStage
@@ -732,6 +733,9 @@ function close() {
         </div>
       </template>
     </Modal>
+
+    <!-- Search sits above both the live capture and the confirm sheet. -->
+    <ScanSearchPanel :open="searchOpen" @close="cancelSearch" @pick="pickFound" />
 
     <PhotoSourcePicker
       :open="coverSourceOpen"

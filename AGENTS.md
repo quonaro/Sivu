@@ -286,6 +286,9 @@ session logging UI, 3D shelf, cover/spine file storage instead of data URLs.
 
 ## Environment notes
 
+- When the user says «пушить» / “push”, push via `lota push vX.Y.Z` with the
+  next version tag (e.g. `v0.2.0`), not a plain `git push`: lota pushes `main`
+  and the tag, which triggers the signed release workflow and GitHub release.
 - Toolchain on this machine: Node 24, pnpm, Go, JDK 21, Android SDK at
   `~/Android/Sdk`. No macOS/Xcode, so iOS cannot be built here.
 - UI verification: use the user's already running Chrome over CDP

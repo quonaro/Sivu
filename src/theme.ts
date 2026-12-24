@@ -3,7 +3,12 @@ import { ref } from 'vue'
 import type { AccentKey, PresetKey, ThemeMode } from './types'
 
 interface ThemeBarsPlugin {
-  setTheme(options: { background: string; dark: boolean; persist?: boolean }): Promise<void>
+  setTheme(options: {
+    background: string
+    dark: boolean
+    navigationDark?: boolean
+    persist?: boolean
+  }): Promise<void>
 }
 
 /** Android-only native bridge (ThemeBarsPlugin.java): system bars + window chrome. */
@@ -254,11 +259,12 @@ export function syncSystemBars(
   theme: 'dark' | 'light',
   background = appliedBackground,
   persist = true,
+  navigationDark = theme === 'dark',
 ): void {
   if (!Capacitor.isNativePlatform()) return
   const dark = theme === 'dark'
   if (Capacitor.getPlatform() === 'android') {
-    void ThemeBars.setTheme({ background, dark, persist }).catch(() => undefined)
+    void ThemeBars.setTheme({ background, dark, navigationDark, persist }).catch(() => undefined)
     return
   }
   void SystemBars.setStyle({
@@ -268,7 +274,15 @@ export function syncSystemBars(
 
 /** Dark chrome for full-screen dark editors (photo crop) over any app theme. */
 export function syncCropBars(): void {
-  syncSystemBars('dark', CROP_EDITOR_BG, false)
+  syncSystemBars('dark', CROP_EDITOR_BG, false, true)
+}
+
+/**
+ * System bars for the scanner flow: its top edge is always dark (#14100d),
+ * while the light search/confirm surfaces keep a light navigation bar.
+ */
+export function syncScanBars(navigationDark = true): void {
+  syncSystemBars('dark', CROP_EDITOR_BG, false, navigationDark)
 }
 
 /** Re-apply the active app theme's bars after a dark overlay closes. */

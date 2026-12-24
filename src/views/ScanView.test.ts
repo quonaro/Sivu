@@ -24,6 +24,9 @@ const mocks = vi.hoisted(() => ({
   toISBN13: vi.fn(),
   recognizeSpine: vi.fn(),
   preloadDetector: vi.fn(() => Promise.resolve()),
+  syncScanBars: vi.fn(),
+  restoreThemeBars: vi.fn(),
+  syncCropBars: vi.fn(),
   store: {
     view: 'scan',
     activeBookId: null as string | null,
@@ -64,6 +67,15 @@ vi.mock('../ocr', () => ({
   recognizeSpine: mocks.recognizeSpine,
   preloadDetector: mocks.preloadDetector,
 }))
+vi.mock('../theme', async () => {
+  const { ref } = await import('vue')
+  return {
+    appliedThemeMode: ref('light'),
+    syncScanBars: mocks.syncScanBars,
+    restoreThemeBars: mocks.restoreThemeBars,
+    syncCropBars: mocks.syncCropBars,
+  }
+})
 
 // Detector output is 96x72 for a 640x480 video: a tall spine-like box.
 const DETECTED = { x: 40, y: 4, w: 12, h: 60 }
@@ -922,7 +934,7 @@ describe('ScanView capture flow', () => {
     await flushPromises()
     expect(wrapper.find('.scan__search').exists()).toBe(true)
 
-    await wrapper.find('.scan__search .round-btn').trigger('click')
+    await wrapper.find('.scan__search-close').trigger('click')
     await flushPromises()
     expect(wrapper.find('.scan__search').exists()).toBe(false)
     expect(wrapper.find('.scan__fields').exists()).toBe(true)
@@ -1060,8 +1072,9 @@ describe('ScanView external search', () => {
     expect(find.text()).toBe(i18n.global.t('scan.find'))
     await find.trigger('click')
     await flushPromises()
-    expect(wrapper.find('.scan__search').exists()).toBe(true)
-    expect(wrapper.find('.scan__shutter').exists()).toBe(false)
+    // The search stays a modal over the live capture instead of replacing it.
+    expect(wrapper.find('.scan__search-modal .scan__search').exists()).toBe(true)
+    expect(wrapper.find('.scan__stage').exists()).toBe(true)
 
     await wrapper.find('.scan__search-input').setValue('Идиот')
     await wrapper.find('.scan__search-form').trigger('submit')
@@ -1139,13 +1152,39 @@ describe('ScanView external search', () => {
 
     await wrapper.find('.scan__side--right').trigger('click')
     await flushPromises()
-    await wrapper.find('.scan__search .round-btn').trigger('click')
+    await wrapper.find('.scan__search-close').trigger('click')
     await vi.advanceTimersByTimeAsync(0)
     await flushPromises()
 
     expect(wrapper.find('.scan__search').exists()).toBe(false)
     expect(wrapper.find('.scan__shutter').exists()).toBe(true)
     expect(mocks.openCamera).toHaveBeenCalledTimes(before + 1)
+  })
+
+  it('syncs system-bar contrast for capture, search modal, confirm and cleanup', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    expect(mocks.syncScanBars).toHaveBeenLastCalledWith(true)
+
+    await wrapper.find('.scan__side--right').trigger('click')
+    await flushPromises()
+    expect(mocks.syncScanBars).toHaveBeenLastCalledWith(false)
+
+    await wrapper.find('.scan__search-close').trigger('click')
+    await vi.advanceTimersByTimeAsync(0)
+    await flushPromises()
+    expect(mocks.syncScanBars).toHaveBeenLastCalledWith(true)
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(mocks.syncScanBars).toHaveBeenLastCalledWith(false)
+
+    wrapper.unmount()
+    expect(mocks.restoreThemeBars).toHaveBeenCalled()
   })
 })
 
@@ -1158,6 +1197,9 @@ describe('ScanView capture framing CSS', () => {
 
   it('keeps the guide frame above the capture hint instead of overlapping it', () => {
     const frame = rule('.scan__frame')
+    // The scanner is full-bleed now: offset the guide by the status-bar inset
+    // so its top edge stays below the side picker instead of sliding under it.
+    expect(frame).toContain('top: calc(var(--safe-top) + 9%)')
     expect(frame).toContain('bottom: calc(172px + var(--safe-bottom))')
     expect(frame).not.toContain('height: 76%')
     expect(rule('.scan__hint')).toContain('bottom: calc(126px + var(--safe-bottom))')
@@ -1168,5 +1210,14 @@ describe('ScanView capture framing CSS', () => {
     const cover = rule('.scan__frame--cover')
     expect(cover).toContain('bottom: auto')
     expect(cover).toContain('height: min(55%, calc(100% - 200px))')
+  })
+
+  it('paints the scanner behind a transparent status bar while keeping controls below it', () => {
+    const scanShell = rule('.app:has(.scan)')
+    expect(scanShell).toContain('padding-top: 0')
+    expect(scanShell).toContain('background: #14100d')
+    expect(rule('.app')).toContain('padding-top: var(--safe-top)')
+    expect(rule('.scan__close')).toContain('top: calc(14px + var(--safe-top))')
+    expect(rule('.scan__kinds')).toContain('top: calc(18px + var(--safe-top))')
   })
 })
