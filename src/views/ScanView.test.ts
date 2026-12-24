@@ -336,7 +336,7 @@ describe('ScanView capture flow', () => {
     expect(mocks.preloadDetector).toHaveBeenCalledWith('sivu')
   })
 
-  it('uses the selected detection profile when refining the crop', async () => {
+  it('uses the cover-aware detector path for every profile like photo replacement', async () => {
     mocks.store.settings.detectModel = 'speed'
     const wrapper = await mountScan()
     await vi.advanceTimersByTimeAsync(750)
@@ -344,7 +344,8 @@ describe('ScanView capture flow', () => {
     await wrapper.find('.scan__shutter').trigger('click')
     await flushPromises()
 
-    expect(mocks.detectSubject).not.toHaveBeenCalled()
+    expect(mocks.detectSubject).toHaveBeenCalledTimes(1)
+    expect(mocks.detectSubject.mock.calls[0][4]).toBe('balanced')
     expect(mocks.detectSpine).toHaveBeenCalledTimes(1)
     expect(mocks.detectSpine.mock.calls[0][4]).toBe('speed')
   })
@@ -450,6 +451,128 @@ describe('ScanView capture flow', () => {
         coverBack: 'data:back',
       }),
     )
+  })
+
+  it('scans a front cover in the add flow and saves it as the cover', async () => {
+    mocks.detect.mockReturnValue(null)
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    await wrapper.find('.scan__kind[data-side="front"]').trigger('click')
+    expect(wrapper.find('.scan__hint').text()).toContain(i18n.global.t('scan.hintCover'))
+    expect(wrapper.find('.scan__frame--cover').exists()).toBe(true)
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    // Without a live detection the crop starts on the wide cover aim.
+    const handle = wrapper.find('.crop__handle').element as HTMLElement
+    expect(Number.parseFloat(handle.style.left)).toBeCloseTo(20, 3)
+    expect(Number.parseFloat(handle.style.top)).toBeCloseTo(5, 3)
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('cover')).toBe('data:image/jpeg;base64,shot')
+    expect(book.props('spine')).toBeUndefined()
+
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const save = wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('scan.addToShelf'))
+    await save?.trigger('click')
+    await flushPromises()
+    expect(mocks.addBook).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Идиот', cover: 'data:image/jpeg;base64,shot' }),
+    )
+    expect(mocks.addBook.mock.calls[0][0].spine).toBeUndefined()
+  })
+
+  it('scans a back cover in the add flow and keeps it as the back cover', async () => {
+    mocks.detect.mockReturnValue(null)
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    await wrapper.find('.scan__kind[data-side="back"]').trigger('click')
+    expect(wrapper.find('.scan__hint').text()).toContain(i18n.global.t('scan.hintBack'))
+    expect(wrapper.find('.scan__frame--cover').exists()).toBe(true)
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('coverBack')).toBe('data:image/jpeg;base64,shot')
+    expect(book.props('cover')).toBeUndefined()
+    expect(mocks.recognizeSpine).not.toHaveBeenCalled()
+
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const save = wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('scan.addToShelf'))
+    await save?.trigger('click')
+    await flushPromises()
+    expect(mocks.addBook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Идиот',
+        coverBack: 'data:image/jpeg;base64,shot',
+      }),
+    )
+    expect(mocks.addBook.mock.calls[0][0].spine).toBeUndefined()
+  })
+
+  it('keeps a scanned front cover when the online lookup finds a cover', async () => {
+    mocks.recognizeSpine.mockResolvedValue({
+      title: 'Идиот',
+      author: 'Фёдор Достоевский',
+      text: 'Фёдор Достоевский Идиот',
+      confidence: 0.95,
+    })
+    mocks.searchBooks.mockResolvedValue([
+      {
+        title: 'Идиот',
+        author: 'Фёдор Достоевский',
+        cover: 'https://covers.openlibrary.org/b/id/77-L.jpg',
+        source: 'openlibrary',
+      },
+    ])
+    mocks.detect.mockReturnValue(null)
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    await wrapper.find('.scan__kind[data-side="front"]').trigger('click')
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(mocks.recognizeSpine).toHaveBeenCalledTimes(1)
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('cover')).toBe('data:image/jpeg;base64,shot')
+    const fields = wrapper.findAll('.scan__fields input')
+    expect((fields[0].element as HTMLInputElement).value).toBe('Идиот')
+  })
+
+  it('uses cover-aware detection for a cover photo opened from the sheet', async () => {
+    mocks.store.settings.detectModel = 'speed'
+    mocks.store.photoEdit = { bookId: 'book-1', side: 'back' }
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    expect(wrapper.find('.scan__hint').text()).toContain(i18n.global.t('scan.hintBack'))
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+
+    expect(mocks.detectSubject).toHaveBeenCalledTimes(1)
+    expect(mocks.detectSubject.mock.calls[0][4]).toBe('balanced')
   })
 
   it('keeps the confirm screen and form when the shelf has no room for the book', async () => {

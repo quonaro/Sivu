@@ -200,26 +200,23 @@ export function preloadDetector(model: DetectModel): Promise<void> {
     }
     return sivuWarm
   }
-  if (model === 'balanced' || model === 'quality') {
-    if (!saliencyWarm) {
-      saliencyWarm = saliency()
-        .then((ready) =>
-          ready.run({
-            [ready.inputNames[0]]: new ort.Tensor(
-              'float32',
-              new Float32Array(3 * SALIENCY_SIZE * SALIENCY_SIZE),
-              [1, 3, SALIENCY_SIZE, SALIENCY_SIZE],
-            ),
-          }),
-        )
-        .then(() => undefined)
-        .catch(() => {
-          saliencyWarm = null
-        })
-    }
-    return saliencyWarm
+  if (!saliencyWarm) {
+    saliencyWarm = saliency()
+      .then((ready) =>
+        ready.run({
+          [ready.inputNames[0]]: new ort.Tensor(
+            'float32',
+            new Float32Array(3 * SALIENCY_SIZE * SALIENCY_SIZE),
+            [1, 3, SALIENCY_SIZE, SALIENCY_SIZE],
+          ),
+        }),
+      )
+      .then(() => undefined)
+      .catch(() => {
+        saliencyWarm = null
+      })
   }
-  return Promise.resolve()
+  return saliencyWarm
 }
 
 /** Loads the recognizer character dictionary once. */

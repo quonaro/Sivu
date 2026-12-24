@@ -39,8 +39,10 @@ same row layout as Vihko.
 
 Screens cover the core scan-to-shelf flow:
 
-1. **Scan** — camera preview with a dashed spine frame, "Совмести корешок с
-   рамкой", gallery import, shutter.
+1. **Scan** — camera preview with a dashed guide frame (narrow for the spine,
+   cover portrait for front/back; `Корешок / Передняя / Задняя` side chips in
+   the add flow), "Совмести корешок с рамкой" / cover hint, gallery import,
+   shutter.
 2. **Crop** — "Границы снимка": four draggable corner handles, "Переснять" /
    "Готово".
 3. **Recognize / confirm** — 3D book model built from the scanned spine with
@@ -256,12 +258,14 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
   book move (drag with a mouse or immediate press-drag on touch/pen, shelf select in
   the book sheet).
 - Add flow: camera or gallery → the book outline is highlighted automatically
-  in the live preview; the photo is taken only on the shutter button → the
-  crop starts on the highlighted rect (the models refine it only around that
-  aim) → quad crop with free corners, straightened into an upright image →
-  confirm form with status, ISBN, multi-source lookup (Open Library + Internet
-  Archive + optional Google Books; network optional, manual entry always
-  works) → saved locally.
+  in the live preview (spine, front or back cover); the photo is taken only on
+  the shutter button → the crop starts on the highlighted rect (the models
+  refine it only around that aim, using the same cover-capable detector as
+  photo replacement) → quad crop with free corners, straightened into an
+  upright image → confirm form with status, ISBN, multi-source lookup (Open
+  Library + Internet Archive + optional Google Books; network optional, manual
+  entry always works) → saved locally. A front/back side scan is stored as
+  `cover` / `coverBack`; a spine scan keeps its OCR/aspect path.
 - 3D book preview on confirm: scanned spine texture, tap front/back cover to
   take a photo (stored as `cover` / `coverBack`), orbit with inertia, pinch
   zoom + pan, wheel zoom, reset view, 2D fallback without WebGL.

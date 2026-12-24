@@ -134,6 +134,9 @@ const messages = {
     scan: {
       hint: 'Совмести корешок с рамкой',
       hintCover: 'Совмести обложку с рамкой',
+      hintBack: 'Совмести заднюю обложку с рамкой',
+      scanWhat: 'Что сканируем',
+      side: { spine: 'Корешок', front: 'Передняя', back: 'Задняя' },
       gallery: 'Галерея',
       shutter: 'Снять',
       cameraUnavailable: 'Камера недоступна — выберите фото из галереи',
@@ -399,6 +402,9 @@ const messages = {
     scan: {
       hint: 'Line the spine up with the frame',
       hintCover: 'Line the cover up with the frame',
+      hintBack: 'Line the back cover up with the frame',
+      scanWhat: 'What to scan',
+      side: { spine: 'Spine', front: 'Front', back: 'Back' },
       gallery: 'Gallery',
       shutter: 'Capture',
       cameraUnavailable: 'Camera unavailable — pick a photo from the gallery',

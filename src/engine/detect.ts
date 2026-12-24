@@ -17,14 +17,14 @@ const MIN_CONTRAST = 4
 const EDGE_STEP = 6
 /** How much of an edge's length must show the step, in percent. */
 const MIN_COVER = 30
-/** Spine height / width, in percent, before the horizontal edges are trusted. */
+/** Spine or portrait cover height / width, in percent, before the horizontal edges are trusted. */
 const SPINE_ASPECT = 120
 /**
  * How far from the middle of the frame an edge may sit, in percent of the
- * frame: the guide frame is narrow, so anything this far out is background,
- * not the book being scanned.
+ * frame: a spine sits in the narrow guide while a front/back cover fills a
+ * much wider portrait frame, so the search has to reach both outlines.
  */
-const PAIR_REACH = 28
+const PAIR_REACH = 46
 /**
  * How far the middle of the found box may sit from the middle of the frame,
  * in percent: the user aims at the guide.
@@ -45,9 +45,10 @@ interface EdgeProfile {
 }
 
 /**
- * Finds the most likely book in a grayscale frame. gray holds width*height
- * pixels, row-major; the rect is in pixels and fits inside the frame.
- * Returns null when the frame has no convincing edges.
+ * Finds the most likely book in a grayscale frame, whether it is a narrow spine
+ * or a wider front/back cover. gray holds width*height pixels, row-major; the
+ * rect is in pixels and fits inside the frame. Returns null when the frame has
+ * no convincing edges.
  */
 export function detectBook(gray: ArrayLike<number>, width: number, height: number): Rect | null {
   if (width < MIN_FRAME || height < MIN_FRAME || gray.length < width * height) return null

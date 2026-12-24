@@ -3,11 +3,11 @@ package main
 // detect.go - best-effort book boundaries for the scan preview.
 //
 // The scan screen feeds this a tiny grayscale copy of the camera frame: the
-// book is the tall object held in front of the lens, so its sides form two
-// long, coherent vertical edges of opposite sign (one side gets brighter, the
-// other darker). Text and texture inside the book flip sign from row to row
-// and cancel out, so summing the *signed* grey-level step per column keeps the
-// book's outline and drops most of the noise. An edge also has to be present
+// book (spine or front/back cover) is the tall object held in front of the
+// lens, so its sides form two long, coherent vertical edges of opposite sign
+// (one side gets brighter, the other darker). Text and texture inside the book
+// flip sign from row to row and cancel out, so summing the *signed* grey-level
+// step per column keeps the book's outline and drops most of the noise. An edge also has to be present
 // along a good part of the frame, which is what tells a book side from the
 // short edges of furniture, keys or a pattern.
 //
@@ -32,13 +32,14 @@ const (
 	// in percent: a book side runs along the whole spine, a key or a branch
 	// only for a few pixels.
 	minCover = 30
-	// spineAspect is how much taller than wide a spine must be before the
-	// horizontal edges are trusted, in percent.
+	// spineAspect is how much taller than wide a spine or portrait cover must
+	// be before the horizontal edges are trusted, in percent.
 	spineAspect = 120
 	// pairReach is how far from the middle of the frame an edge may sit, in
-	// percent of the frame: the guide frame is narrow, so anything this far
-	// out is background, not the book being scanned.
-	pairReach = 28
+	// percent of the frame: a spine sits in the narrow guide while a front/back
+	// cover fills a much wider portrait frame, so the search has to reach both
+	// outlines.
+	pairReach = 46
 	// centerSlack is how far the middle of the found box may sit from the
 	// middle of the frame, in percent: the user aims at the guide.
 	centerSlack = 25
@@ -56,9 +57,10 @@ type edgeProfile struct {
 	cover  []int
 }
 
-// DetectBook finds the most likely book in a grayscale frame. gray holds
-// width*height pixels, row-major; the rect is in pixels and fits inside the
-// frame. ok is false when the frame has no convincing edges.
+// DetectBook finds the most likely book in a grayscale frame, whether it is a
+// narrow spine or a wider front/back cover. gray holds width*height pixels,
+// row-major; the rect is in pixels and fits inside the frame. ok is false when
+// the frame has no convincing edges.
 func DetectBook(gray []byte, width, height int) (Rect, bool) {
 	if width < minFrame || height < minFrame || len(gray) < width*height {
 		return Rect{}, false

@@ -3250,6 +3250,44 @@ body:has(.drag-ghost) {
   box-shadow: 0 0 0 9999px rgb(20 16 13 / 35%);
 }
 
+/* A front/back cover is a much wider portrait than a spine. */
+.scan__frame--cover {
+  width: auto;
+  height: 66%;
+  aspect-ratio: 132 / 200;
+  max-width: 86%;
+}
+
+.scan__kinds {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  left: 50%;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgb(20 16 13 / 60%);
+  transform: translateX(-50%);
+}
+
+.scan__kind {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(255 252 246 / 78%);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.scan__kind--active {
+  background: #fffcf6;
+  color: #3a2f28;
+  font-weight: 600;
+}
+
 .scan__hint {
   position: absolute;
   left: 0;

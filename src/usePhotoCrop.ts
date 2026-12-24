@@ -29,6 +29,14 @@ export const AIM_QUAD: Quad = [
   { x: 0.3, y: 0.97 },
 ]
 
+/** Default scan aim when a front or back cover is lined up with the frame. */
+export const COVER_AIM_QUAD: Quad = [
+  { x: 0.2, y: 0.05 },
+  { x: 0.8, y: 0.05 },
+  { x: 0.8, y: 0.95 },
+  { x: 0.2, y: 0.95 },
+]
+
 /**
  * Starting bounds when a photo is picked from the gallery: nearly the whole
  * image stays selected until the detector or the user tightens the corners.

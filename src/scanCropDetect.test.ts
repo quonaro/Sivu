@@ -82,6 +82,21 @@ describe('detectForPhoto', () => {
 describe('detectForCrop', () => {
   const area = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }
 
+  it('recognizes covers first like cover replacement for quality and speed', async () => {
+    const cover = { x: 690, y: 650, w: 940, h: 1320, score: 255 }
+    ocr.detectBook.mockResolvedValue(cover)
+    ocr.detectSpine.mockResolvedValue({ x: 700, y: 1510, w: 40, h: 420, score: 100 })
+    await expect(detectForCrop('quality', FAKE_SOURCE, 1920, 2560, area)).resolves.toEqual(cover)
+    expect(ocr.detectBook).toHaveBeenCalledWith(FAKE_SOURCE, 1920, 2560, area, 'balanced')
+    expect(ocr.detectSpine).not.toHaveBeenCalled()
+
+    ocr.detectBook.mockReset()
+    ocr.detectSpine.mockReset()
+    ocr.detectBook.mockResolvedValue(cover)
+    await expect(detectForCrop('speed', FAKE_SOURCE, 1920, 2560, area)).resolves.toEqual(cover)
+    expect(ocr.detectBook).toHaveBeenCalledWith(FAKE_SOURCE, 1920, 2560, area, 'balanced')
+  })
+
   it('runs the own OBB model first for the Sivu profile', async () => {
     const own = { x: 400, y: 300, w: 200, h: 500, score: 240 }
     ocr.detectSivuBook.mockResolvedValue(own)

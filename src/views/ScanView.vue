@@ -9,10 +9,12 @@ import { tapFeedback } from '../haptics'
 import { detectBook, type Rect, toGray } from '../engine/detect'
 import { RectTracker, toStageRect } from '../detection'
 import { readFileAsDataURL } from '../imageFile'
+import { detectForPhoto } from '../scanCropDetect'
 import { useScanLookup } from '../useScanLookup'
 import { preloadDetector } from '../ocr'
-import { usePhotoCrop } from '../usePhotoCrop'
-import { quadBounds } from '../warp'
+import { AIM_QUAD, COVER_AIM_QUAD, usePhotoCrop } from '../usePhotoCrop'
+import type { PhotoSide } from '../types'
+import { quadBounds, type Quad } from '../warp'
 import AppIcon from '../components/AppIcon.vue'
 import Book3D from '../components/Book3D.vue'
 import PhotoCropDialog from '../components/PhotoCropDialog.vue'
@@ -51,10 +53,24 @@ const editingCoverScan = ref<'front' | 'back' | null>(null)
 // Photo of an existing book opened from its detail sheet: capture → crop →
 // update the book row and reopen the sheet, without touching the add form.
 const photoEdit = computed(() => store.photoEdit)
+// Side being scanned in the add-book flow; re-shooting an existing book photo
+// fixes the target side instead (front/back/spine from the sheet or confirm).
+const scanSide = ref<PhotoSide>('spine')
+const SCAN_SIDES: PhotoSide[] = ['spine', 'front', 'back']
+const activeSide = computed<PhotoSide>(() => {
+  if (photoEdit.value) return photoEdit.value.side
+  if (editingCoverScan.value) return editingCoverScan.value
+  return editingSpine.value ? 'spine' : scanSide.value
+})
+const canChooseSide = computed(
+  () => !photoEdit.value && !editingCoverScan.value && !editingSpine.value,
+)
 const captureHint = computed(() =>
-  editingCoverScan.value || photoEdit.value?.side === 'front' || photoEdit.value?.side === 'back'
-    ? t('scan.hintCover')
-    : t('scan.hint'),
+  activeSide.value === 'spine'
+    ? t('scan.hint')
+    : activeSide.value === 'front'
+      ? t('scan.hintCover')
+      : t('scan.hintBack'),
 )
 const canFind = computed(() => !photoEdit.value && !editingCoverScan.value && !editingSpine.value)
 
@@ -90,8 +106,20 @@ const {
   refine: refineCrop,
   cropPhoto,
   onHandleDown,
-} = usePhotoCrop(() => store.settings.detectModel)
+} = usePhotoCrop(() => store.settings.detectModel, AIM_QUAD, detectForPhoto)
 const editingCover = ref<{ side: 'front' | 'back'; photo: string } | null>(null)
+
+function sideQuad(side: PhotoSide): Quad {
+  return side === 'spine' ? AIM_QUAD : COVER_AIM_QUAD
+}
+
+function chooseScanSide(side: PhotoSide) {
+  if (scanSide.value === side) return
+  tapFeedback()
+  scanSide.value = side
+  tracker.reset()
+  if (videoReady.value) detectOnce()
+}
 
 // --- camera ----------------------------------------------------------------
 
@@ -274,7 +302,7 @@ async function capture() {
   // The outline highlighted in the preview is where the crop starts. Read it
   // before stopCamera clears it, and anchor the refinement to it too.
   const aim = detected.value
-  resetCrop()
+  resetCrop(sideQuad(activeSide.value))
   if (aim) setCrop(aim)
   const canvas = document.createElement('canvas')
   canvas.width = el.videoWidth
@@ -340,7 +368,7 @@ async function onFile(event: Event) {
   photo.value = await readFileAsDataURL(file)
   input.value = ''
   stopCamera()
-  resetCrop()
+  resetCrop(sideQuad(activeSide.value))
   step.value = 'crop'
   const img = new Image()
   img.src = photo.value
@@ -377,6 +405,17 @@ async function finishCrop() {
     photo.value = ''
     setCoverPhoto(coverScan, result.dataUrl)
     step.value = 'confirm'
+    return
+  }
+  const side = activeSide.value
+  if (side !== 'spine') {
+    // A scanned front/back cover becomes that face of the book instead of the
+    // spine texture; the front cover also feeds title recognition.
+    setCoverPhoto(side, result.dataUrl)
+    step.value = 'confirm'
+    if (side === 'front' && !form.title.trim()) {
+      void autoLookup(result.canvas, result.width, result.height)
+    }
     return
   }
   cropped.value = result.dataUrl
@@ -520,6 +559,7 @@ async function save() {
 
 function findAnother() {
   reset()
+  scanSide.value = 'spine'
   pendingCoverSide.value = null
   coverSourceOpen.value = false
   pendingPhotoTarget.value = null
@@ -535,6 +575,7 @@ function close() {
   editingCover.value = null
   photo.value = ''
   reset()
+  scanSide.value = 'spine'
   pendingCoverSide.value = null
   coverSourceOpen.value = false
   pendingPhotoTarget.value = null
@@ -580,13 +621,39 @@ function close() {
           <AppIcon name="image" />
           <p>{{ t(cameraError === 'denied' ? 'scan.cameraDenied' : 'scan.cameraUnavailable') }}</p>
         </div>
-        <template v-if="!cameraError && videoReady">
-          <div class="scan__frame" :class="{ 'scan__frame--snap': snapped }" :style="frameStyle" />
-          <p class="scan__hint"><AppIcon name="scan" /> {{ captureHint }}</p>
-        </template>
         <button type="button" class="scan__close" @click="leaveCapture">
           <AppIcon name="close" />
         </button>
+        <div
+          v-if="canChooseSide"
+          class="scan__kinds"
+          role="group"
+          :aria-label="t('scan.scanWhat')"
+        >
+          <button
+            v-for="side in SCAN_SIDES"
+            :key="side"
+            type="button"
+            class="scan__kind"
+            :class="{ 'scan__kind--active': scanSide === side }"
+            :data-side="side"
+            :aria-pressed="scanSide === side"
+            @click="chooseScanSide(side)"
+          >
+            {{ t(`scan.side.${side}`) }}
+          </button>
+        </div>
+        <template v-if="!cameraError && videoReady">
+          <div
+            class="scan__frame"
+            :class="{
+              'scan__frame--snap': snapped,
+              'scan__frame--cover': activeSide !== 'spine',
+            }"
+            :style="frameStyle"
+          />
+          <p class="scan__hint"><AppIcon name="scan" /> {{ captureHint }}</p>
+        </template>
       </div>
       <ScanCaptureControls
         :can-shoot="!cameraError && videoReady"

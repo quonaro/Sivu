@@ -67,11 +67,13 @@ export function useScanLookup() {
     }
   }
 
-  function fill(meta: Metadata) {
+  function fill(meta: Metadata, keepCover = false) {
     if (meta.title) form.title = meta.title
     if (meta.author) form.author = meta.author
     if (meta.pages) form.pages = meta.pages
-    setCover(meta.cover)
+    // A scanned front cover is the user's own photo and must survive the
+    // automatic metadata lookup; manual search picks still replace it.
+    if (!keepCover) setCover(meta.cover)
   }
 
   /**
@@ -111,14 +113,15 @@ export function useScanLookup() {
     searching.value = false
     const withCover = found.find((meta) => !!meta.cover)
     const untouched = form.title === recognizedTitle
+    const keepCover = !!coverUrl.value
     if (withCover && untouched) {
-      fill(withCover)
+      fill(withCover, keepCover)
       results.value = []
       lookupMessage.value = ''
       return
     }
     if (found.length) {
-      if (untouched) fill(found[0])
+      if (untouched) fill(found[0], keepCover)
       results.value = found
       if (withCover) return
     }

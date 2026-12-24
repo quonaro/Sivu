@@ -46,6 +46,18 @@ describe('detectBook', () => {
     expect(want.h).toBeLessThan((height * 9) / 10)
   })
 
+  it('finds a front/back cover portrait, not only a narrow spine', () => {
+    const width = 96
+    const height = 128
+    const frame = new Uint8Array(width * height)
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        frame[y * width + x] = x >= 18 && x < 78 && y >= 20 && y < 108 ? 200 : 30
+      }
+    }
+    expect(detectBook(frame, width, height)).toEqual({ x: 17, y: 19, w: 60, h: 88 })
+  })
+
   it('finds a bright rectangle on a dark background', () => {
     const width = 96
     const height = 128

@@ -103,6 +103,31 @@ func TestDetectBookRectangle(t *testing.T) {
 	}
 }
 
+// coverFrame puts a wide front/back cover portrait in the middle of the frame.
+func coverFrame(width, height int) []byte {
+	frame := make([]byte, width*height)
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			v := byte(30)
+			if x >= 18 && x < 78 && y >= 20 && y < 108 {
+				v = 200
+			}
+			frame[y*width+x] = v
+		}
+	}
+	return frame
+}
+
+func TestDetectBookCover(t *testing.T) {
+	got, ok := DetectBook(coverFrame(96, 128), 96, 128)
+	if !ok {
+		t.Fatal("no book found on a front/back cover")
+	}
+	if want := (Rect{X: 17, Y: 19, W: 60, H: 88}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
 // offCenterFrame puts a very strong object near the left border and a weaker
 // book in the middle: the guide frame is where the book is, so the border
 // object must not win.
