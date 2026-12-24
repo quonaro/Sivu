@@ -1,0 +1,127 @@
+# lota.yml - Bookshelf project tasks
+
+dev:
+  desc: Android dev with hot-reload (the WebView loads vite :7358, so Vue HMR works live)
+  color: green
+
+  emu:
+    desc: Emulator - boots an AVD if none is running, then live-reloads the app
+    script: |
+      SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
+      export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$SDK}"
+      emu_id() { adb devices | awk '$2=="device" && $1 ~ /^emulator-/ {print $1; exit}'; }
+
+      # First AVD whose system image is actually installed (some AVDs point at
+      # a missing image and the emulator exits immediately)
+      pick_avd() {
+        for name in $("$SDK/emulator/emulator" -list-avds); do
+          ini="$HOME/.android/avd/${name}.ini"
+          avd_dir="$(sed -n 's/^path=//p' "$ini" 2>/dev/null)"
+          [ -n "$avd_dir" ] || avd_dir="$HOME/.android/avd/${name}.avd"
+          sysdir="$(sed -n 's/^image\.sysdir\.1 *= *//p' "$avd_dir/config.ini" 2>/dev/null)"
+          if [ -n "$sysdir" ] && [ -d "$SDK/$sysdir" ]; then
+            echo "$name"
+            return 0
+          fi
+          echo "Skipping AVD $name: system image '$sysdir' is not installed in $SDK" >&2
+        done
+        return 1
+      }
+
+      # Boot an AVD if no emulator is connected
+      LOG="${TMPDIR:-/tmp}/bookshelf-emulator.log"
+      if [ -z "$(emu_id)" ]; then
+        AVD="$(pick_avd)" || {
+          echo "No usable AVD - install a system image (sdkmanager) or create one (avdmanager)" >&2
+          exit 1
+        }
+        echo "Booting AVD $AVD (log: $LOG)"
+        nohup "$SDK/emulator/emulator" -avd "$AVD" >"$LOG" 2>&1 &
+      fi
+      i=0
+      while [ -z "$(emu_id)" ]; do
+        i=$((i + 1))
+        if [ "$i" -gt 90 ]; then
+          echo "Emulator did not start in 180s - last log lines:" >&2
+          tail -n 20 "$LOG" 2>/dev/null >&2
+          exit 1
+        fi
+        sleep 2
+      done
+      TARGET="$(emu_id)"
+      adb -s "$TARGET" shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+
+      # Engine + web bundle: cap run copies dist/ into the app
+      pnpm build:wasm
+      [ -d dist ] || pnpm exec vite build
+      # Native project must exist and be synced at least once before cap run
+      [ -d android ] || pnpm exec cap add android
+      [ -f android/app/src/main/assets/capacitor.config.json ] || pnpm exec cap sync android
+
+      # Reuse a vite dev server already running on :7358, otherwise start one
+      if ! curl -sf -o /dev/null http://localhost:7358/; then
+        VITE_DEMO_SEED=1 pnpm dev &
+        VITE_PID=$!
+        trap 'kill $VITE_PID 2>/dev/null' EXIT
+        sleep 2
+      fi
+
+      # --forwardPorts = adb reverse: the WebView's localhost:7358 reaches the host vite server
+      pnpm exec cap run android --target "$TARGET" --live-reload --host localhost --port 7358 --forwardPorts 7358:7358
+
+  mob:
+    desc: Phone over adb - live-reloads on a connected device (USB debugging on)
+    script: |
+      TARGET="$(adb devices | awk '$2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
+      if [ -z "$TARGET" ]; then
+        echo "No phone connected - enable USB debugging, plug it in and check 'adb devices'" >&2
+        exit 1
+      fi
+
+      # Engine + web bundle: cap run copies dist/ into the app
+      pnpm build:wasm
+      [ -d dist ] || pnpm exec vite build
+      # Native project must exist and be synced at least once before cap run
+      [ -d android ] || pnpm exec cap add android
+      [ -f android/app/src/main/assets/capacitor.config.json ] || pnpm exec cap sync android
+
+      # Reuse a vite dev server already running on :7358, otherwise start one
+      if ! curl -sf -o /dev/null http://localhost:7358/; then
+        VITE_DEMO_SEED=1 pnpm dev &
+        VITE_PID=$!
+        trap 'kill $VITE_PID 2>/dev/null' EXIT
+        sleep 2
+      fi
+
+      # --forwardPorts = adb reverse: the WebView's localhost:7358 reaches the host vite server
+      pnpm exec cap run android --target "$TARGET" --live-reload --host localhost --port 7358 --forwardPorts 7358:7358
+
+build:
+  desc: Build targets
+  color: red
+
+  web:
+    desc: Full build - wasm + typecheck + vite build → dist/
+    script: pnpm build
+
+  apk:
+    desc: Android debug APK → app-debug.apk (installs as com.quonaro.sivu.dev alongside prod com.quonaro.sivu)
+    script: |
+      pnpm build
+      [ -d android ] || pnpm exec cap add android
+      pnpm exec cap sync android
+      cd android && ./gradlew assembleDebug
+
+push:
+  desc: Push to GitHub (with tag - triggers CI/CD release pipeline)
+  color: cyan
+  args:
+    - "tag:str?"
+  script: |
+    if [ -n "$tag" ]; then
+      git tag -f $tag
+      git push origin main
+      git push origin $tag --force
+    else
+      git push origin main
+    fi

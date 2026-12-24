@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sivu — разметка обложек и корешков</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        background: #14100d;
+        color: #f3ece2;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 14px;
+        background: #1f1813;
+        border-bottom: 1px solid #3a2c22;
+      }
+      header button,
+      header label {
+        padding: 7px 12px;
+        border-radius: 9px;
+        border: 1px solid #4a3729;
+        background: #2b2119;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+      }
+      header button.primary {
+        background: #8c2036;
+        border-color: #a52a43;
+      }
+      header span {
+        opacity: 0.8;
+        font-size: 13px;
+      }
+      main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        min-height: 0;
+      }
+      canvas {
+        max-width: 100%;
+        max-height: calc(100vh - 110px);
+        touch-action: none;
+        background: #000;
+        border-radius: 10px;
+      }
+      input[type='file'] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <label>
+        Фото
+        <input id="files" type="file" accept="image/*" multiple />
+      </label>
+      <button id="prev" type="button">← Назад</button>
+      <button id="next" type="button">Вперёд →</button>
+      <button id="reset" type="button">Сброс рамки</button>
+      <button id="save" class="primary" type="button">Скачать JSON</button>
+      <span id="status">Выберите фото. Тяните 4 угла на обложку или корешок.</span>
+    </header>
+    <main>
+      <canvas id="view" width="900" height="650"></canvas>
+    </main>
+    <script>
+      const canvas = document.getElementById('view')
+      const ctx = canvas.getContext('2d')
+      const status = document.getElementById('status')
+      const filesInput = document.getElementById('files')
+      let items = []
+      let index = 0
+      let drag = -1
+      let img = null
+      const saved = JSON.parse(localStorage.getItem('sivu-labeler') || '{}')
+
+      function defaultPoints() {
+        return [
+          [0.28, 0.12],
+          [0.72, 0.12],
+          [0.72, 0.88],
+          [0.28, 0.88],
+        ]
+      }
+
+      function current() {
+        return items[index]
+      }
+
+      function loadImage() {
+        const item = current()
+        if (!item) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height)
+          return
+        }
+        img = new Image()
+        img.onload = () => {
+          if (saved[item.name]) item.points = saved[item.name]
+          fitAndDraw()
+        }
+        img.src = item.url
+      }
+
+      function fitAndDraw() {
+        if (!img) return
+        const maxW = Math.min(window.innerWidth - 40, 1400)
+        const maxH = window.innerHeight - 120
+        const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1600 / img.naturalWidth)
+        canvas.width = Math.round(img.naturalWidth * scale)
+        canvas.height = Math.round(img.naturalHeight * scale)
+        draw()
+      }
+
+      function draw() {
+        if (!img) return
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        const item = current()
+        if (!item) return
+        const pts = item.points.map(([x, y]) => [x * canvas.width, y * canvas.height])
+        ctx.beginPath()
+        pts.forEach(([x, y], i) => {
+          if (i) ctx.lineTo(x, y)
+          else ctx.moveTo(x, y)
+        })
+        ctx.closePath()
+        ctx.fillStyle = 'rgba(255, 190, 60, 0.12)'
+        ctx.fill()
+        ctx.lineWidth = 3
+        ctx.strokeStyle = '#f5c14e'
+        ctx.stroke()
+        for (const [x, y] of pts) {
+          ctx.beginPath()
+          ctx.arc(x, y, 11, 0, Math.PI * 2)
+          ctx.fillStyle = '#fff6df'
+          ctx.fill()
+          ctx.lineWidth = 3
+          ctx.strokeStyle = '#b8293f'
+          ctx.stroke()
+        }
+        status.textContent = `${index + 1} / ${items.length} — ${item.name} — размечено: ${
+          Object.keys(saved).length
+        }`
+      }
+
+      function eventPoint(e) {
+        const rect = canvas.getBoundingClientRect()
+        return [
+          ((e.clientX - rect.left) / rect.width) * canvas.width,
+          ((e.clientY - rect.top) / rect.height) * canvas.height,
+        ]
+      }
+
+      function nearest(p) {
+        const item = current()
+        if (!item) return -1
+        let best = -1
+        let bestDist = 34
+        item.points.forEach(([x, y], i) => {
+          const d = Math.hypot(x * canvas.width - p[0], y * canvas.height - p[1])
+          if (d < bestDist) {
+            bestDist = d
+            best = i
+          }
+        })
+        return best
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const p = eventPoint(e)
+        drag = nearest(p)
+        if (drag >= 0) canvas.setPointerCapture(e.pointerId)
+      })
+      canvas.addEventListener('pointermove', (e) => {
+        if (drag < 0) return
+        const p = eventPoint(e)
+        current().points[drag] = [
+          Math.min(1, Math.max(0, p[0] / canvas.width)),
+          Math.min(1, Math.max(0, p[1] / canvas.height)),
+        ]
+        draw()
+      })
+      canvas.addEventListener('pointerup', () => {
+        if (drag >= 0) persist()
+        drag = -1
+      })
+
+      function persist() {
+        const item = current()
+        if (!item) return
+        saved[item.name] = item.points
+        localStorage.setItem('sivu-labeler', JSON.stringify(saved))
+      }
+
+      filesInput.addEventListener('change', () => {
+        const files = [...filesInput.files]
+        items = files.map((file) => ({
+          name: file.name,
+          url: URL.createObjectURL(file),
+          points: saved[file.name] || defaultPoints(),
+        }))
+        index = 0
+        if (items[0]) {
+          loadImage()
+        }
+      })
+      document.getElementById('prev').onclick = () => {
+        if (index > 0) {
+          index--
+          loadImage()
+        }
+      }
+      document.getElementById('next').onclick = () => {
+        if (index < items.length - 1) {
+          persist()
+          index++
+          loadImage()
+        }
+      }
+      document.getElementById('reset').onclick = () => {
+        if (!current()) return
+        current().points = defaultPoints()
+        persist()
+        draw()
+      }
+      document.getElementById('save').onclick = () => {
+        persist()
+        const out = {
+          items: items.map((item) => ({ name: item.name, points: item.points })),
+        }
+        const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = 'sivu-labels.json'
+        a.click()
+        URL.revokeObjectURL(a.href)
+      }
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') document.getElementById('prev').click()
+        if (e.key === 'ArrowRight') document.getElementById('next').click()
+      })
+    </script>
+  </body>
+</html>

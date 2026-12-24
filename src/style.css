@@ -1,0 +1,4297 @@
+/* Theme tokens (see theme.ts). Registering theme colors as <color> custom
+   properties makes accent, preset and light/dark switches interpolate smoothly
+   instead of snapping. initial-values mirror the dark fallback palette. */
+@property --color-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #9b2335;
+}
+@property --color-accent-fg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --color-app-bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #0f1115;
+}
+@property --color-app-bg2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #171a21;
+}
+@property --color-app-card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1e222b;
+}
+@property --color-app-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2a2f3a;
+}
+@property --color-app-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e8eaf0;
+}
+@property --color-app-text-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8a8f9e;
+}
+/* Radius of the theme-wipe circle mask (themeWipe.ts). */
+@property --wipe-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Fallback palette for the `default` preset (theme.ts applies the real
+   preset variables on the root element). */
+:root {
+  --color-app-bg: #0f1115;
+  --color-app-bg2: #171a21;
+  --color-app-card: #1e222b;
+  --color-app-border: #2a2f3a;
+  --color-app-text: #e8eaf0;
+  --color-app-text-muted: #8a8f9e;
+  --color-accent: #9b2335;
+  --color-accent-fg: #ffffff;
+  color-scheme: dark;
+
+  /* Legacy paper/wine aliases: existing components keep their names and follow
+     the active preset, theme mode and accent color. */
+  --paper: var(--color-app-bg);
+  --paper-soft: var(--color-app-bg2);
+  --paper-deep: color-mix(in srgb, var(--color-app-card) 62%, var(--color-app-border));
+  --ink: var(--color-app-text);
+  --ink-soft: var(--color-app-text-muted);
+  --wine: var(--color-accent);
+  --wine-soft: color-mix(in srgb, var(--color-accent) 18%, var(--color-app-card));
+  --white: var(--color-app-card);
+  --line: var(--color-app-border);
+  --wood: #d9b483;
+  --wood-dark: #b98d55;
+  --danger: #e26a6a;
+  --shadow: 0 18px 40px -18px rgb(0 0 0 / 45%);
+
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-serif);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root.light {
+  --color-app-bg: #f5f6f8;
+  --color-app-bg2: #ffffff;
+  --color-app-card: #ffffff;
+  --color-app-border: #e2e4ea;
+  --color-app-text: #1a1d24;
+  --color-app-text-muted: #6b7080;
+  color-scheme: light;
+  --danger: #a33b3b;
+  --shadow: 0 18px 40px -18px rgb(58 47 40 / 35%);
+}
+
+html {
+  transition:
+    --color-accent 450ms ease,
+    --color-accent-fg 450ms ease,
+    --color-app-bg 450ms ease,
+    --color-app-bg2 450ms ease,
+    --color-app-card 450ms ease,
+    --color-app-border 450ms ease,
+    --color-app-text 450ms ease,
+    --color-app-text-muted 450ms ease;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
+
+:focus,
+:focus-visible {
+  outline: none;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  font-family: var(--font-ui);
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+}
+
+.icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+/* --- shell -------------------------------------------------------------- */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding-top: var(--safe-top);
+  background:
+    radial-gradient(circle at 50% 0%, var(--paper-soft) 0%, transparent 60%), var(--paper);
+  isolation: isolate;
+}
+
+.app--wallpaper::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  /* Faint dark veil tones the wallpaper down in both themes. */
+  background-image: linear-gradient(rgb(24 16 8 / 18%), rgb(24 16 8 / 18%)), var(--wallpaper-layer);
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+/* Soft wash over the status bar and library header so their text stays
+   readable over any wallpaper; the rest of the wallpaper stays untouched. */
+.app--wallpaper::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: -1;
+  height: calc(var(--safe-top) + 120px);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--paper) 88%, transparent) 0%,
+    color-mix(in srgb, var(--paper) 68%, transparent) 55%,
+    color-mix(in srgb, var(--paper) 32%, transparent) 80%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.view__title {
+  margin: 20px 20px 12px;
+  font-size: 26px;
+}
+
+.section {
+  margin: 18px 20px;
+}
+
+.section h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.section__hint {
+  margin: 0 0 10px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.empty {
+  margin: 40px 20px;
+  color: var(--ink-soft);
+  text-align: center;
+  font-family: var(--font-ui);
+}
+
+/* --- controls ----------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--wine);
+  color: var(--color-accent-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn--wide {
+  width: 100%;
+}
+
+.btn--ghost {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.btn--danger {
+  width: 100%;
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+.icon-btn,
+.round-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+}
+
+.round-btn {
+  background: var(--white);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+}
+
+.round-btn--accent {
+  background: var(--wine);
+  color: var(--color-accent-fg);
+}
+
+.round-btn--ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+.icon-btn:disabled {
+  opacity: 0.3;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 15px;
+  outline: none;
+}
+
+.field__button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  text-align: left;
+  font-size: 15px;
+}
+
+.field__button .icon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--ink-soft);
+}
+
+.field__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field__row input {
+  width: 90px;
+}
+
+.field__row em {
+  color: var(--ink-soft);
+  font-style: normal;
+}
+
+.field--wide {
+  grid-column: 1 / -1;
+}
+
+.segmented {
+  display: flex;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 14px;
+  background: var(--paper-deep);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.segmented--icons button {
+  flex: 1 0 auto;
+}
+
+.segmented button.active {
+  background: var(--wine);
+  color: var(--color-accent-fg);
+  font-weight: 600;
+}
+
+.segmented button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.segmented button.segmented__with-icon {
+  gap: 4px;
+  padding-inline: 5px;
+}
+
+.segmented__with-icon .icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.segmented.status-segmented button {
+  gap: 3px;
+  padding-inline: 5px;
+  font-size: clamp(11px, 3.45vw, 13px);
+}
+
+/* --- theme settings ----------------------------------------------------- */
+
+.theme-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.theme-field {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--white);
+}
+
+.theme-field__label {
+  margin-bottom: 10px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.theme-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.theme-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.theme-preset--active {
+  border-color: var(--wine);
+  box-shadow: 0 0 0 1px var(--wine);
+}
+
+.theme-preset__preview {
+  display: flex;
+  height: 40px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.theme-preset__preview span {
+  flex: 1;
+}
+
+.theme-preset__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.theme-preset__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.theme-preset__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-accents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.theme-accent {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.theme-accent:hover {
+  transform: scale(1.08);
+}
+
+.theme-accent--active {
+  box-shadow:
+    0 0 0 2px var(--white),
+    0 0 0 4px var(--ink);
+}
+
+.theme-accent .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* --- library ------------------------------------------------------------ */
+
+.library {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+
+.library__head {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 16px 6px;
+}
+
+.library__titles {
+  flex: 1 1 0;
+  min-width: 0;
+  transition: opacity 0.18s ease;
+}
+
+.library__actions > .round-btn {
+  transition: opacity 0.18s ease;
+}
+
+.library__head--searching :where(.library__titles, .library__groups, .round-btn) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.library__groups {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.library__group-tabs {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.library__group-tabs button {
+  flex: 1 0 auto;
+  padding: 8px 14px;
+}
+
+.library__shelf-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-serif);
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.library__shelf-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.library__shelf-name .icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.library__count {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.library__actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.library__search {
+  position: absolute;
+  top: 18px;
+  left: 16px;
+  right: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 4px 8px 4px 14px;
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 4px 16px rgb(0 0 0 / 16%);
+  transform-origin: calc(100% - 116px) 50%;
+}
+
+.search-morph-enter-active,
+.search-morph-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.search-morph-enter-from,
+.search-morph-leave-to {
+  opacity: 0;
+  transform: scale(0.15);
+}
+
+.library__search-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.library__search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: 15px;
+}
+
+.library__search .icon-btn {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+.library__results {
+  padding: 6px 16px;
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 8px 14px 8px 12px;
+  margin-bottom: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--white);
+  text-align: left;
+  cursor: pointer;
+}
+
+.result__thumb {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 96px;
+}
+
+.result__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.result__title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+}
+
+.result__author {
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+/* --- book cover materials (paper / smooth / comic) ---------------------- */
+
+.material-paper::before,
+.material-smooth::before,
+.material-comic::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.material-smooth::before {
+  background: linear-gradient(
+    112deg,
+    rgb(255 255 255 / 18%) 0%,
+    rgb(255 255 255 / 6%) 26%,
+    transparent 42%,
+    transparent 70%,
+    rgb(0 0 0 / 8%) 100%
+  );
+}
+
+.material-paper::before {
+  opacity: 0.55;
+  background-image:
+    repeating-linear-gradient(0deg, rgb(255 255 255 / 5%) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 3.5%) 0 1px, transparent 1px 3px);
+}
+
+.material-comic::before {
+  opacity: 0.45;
+  background-image: radial-gradient(rgb(24 18 15 / 55%) 0.8px, transparent 1px);
+  background-size: 7px 7px;
+}
+
+/* --- face-out 3D book thumbnail (search results) ------------------------ */
+
+.book-face {
+  position: relative;
+  display: block;
+  flex: none;
+  isolation: isolate;
+  perspective: 620px;
+  perspective-origin: 50% 48%;
+}
+
+.book-face__shadow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -7px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(0 0 0 / 34%), transparent 70%);
+  filter: blur(2px);
+  transform-origin: 50% 50%;
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.32s ease;
+}
+
+.book-face__body {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 50% 55%;
+  transform: rotateY(24deg) rotateX(-7deg);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.result:hover .book-face__body {
+  transform: translateY(-3px) rotateY(10deg) rotateX(-5deg) scale(1.03);
+}
+
+.result:hover .book-face__shadow {
+  transform: translateY(4px) scale(0.92);
+  opacity: 0.75;
+}
+
+.result:active .book-face__body {
+  transform: translateY(-1px) rotateY(18deg) rotateX(-6deg) scale(0.97);
+}
+
+.result:focus-visible .book-face__body {
+  transform: translateY(-3px) rotateY(10deg) rotateX(-5deg) scale(1.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-face__body,
+  .book-face__shadow {
+    transition: none;
+  }
+
+  .result:hover .book-face__body,
+  .result:focus-visible .book-face__body {
+    transform: rotateY(16deg) rotateX(-6deg);
+  }
+}
+
+.book-face__cover {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  padding: 8px 5px;
+  overflow: hidden;
+  border-radius: 1px 4px 4px 1px;
+  background: linear-gradient(145deg, var(--face-from), var(--face-to));
+  color: var(--face-ink);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 14%),
+    inset -1px 0 2px rgb(0 0 0 / 20%);
+  backface-visibility: hidden;
+  transform: translate(-50%, -50%) translateZ(calc(var(--face-d) / 2));
+}
+
+.book-face__cover--photo {
+  padding: 0;
+  background: #efe5cf;
+}
+
+.book-face__cover img,
+.book-face__spine img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book-face__ornament {
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--face-accent);
+  border-radius: 1px 2px 2px 1px;
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.book-face__cover-title {
+  position: relative;
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  font-family: var(--font-serif);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.book-face__cover-author {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: 6.5px;
+  line-height: 1.15;
+  opacity: 0.8;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-face__spine {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: var(--face-d);
+  height: 100%;
+  padding: 6px 0;
+  overflow: hidden;
+  border-radius: 2px 0 0 2px;
+  background: linear-gradient(90deg, var(--face-to), var(--face-from) 45%, var(--face-to));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
+  backface-visibility: hidden;
+  transform: translate(-50%, -50%) rotateY(-90deg) translateZ(calc(var(--face-w) / 2));
+}
+
+.book-face__spine-band {
+  flex: none;
+  width: 70%;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--face-accent);
+  opacity: 0.85;
+}
+
+.book-face__spine-band--thin {
+  height: 1px;
+  opacity: 0.55;
+}
+
+.book-face__pages {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  backface-visibility: hidden;
+}
+
+.book-face__pages--side {
+  width: var(--face-d);
+  height: 100%;
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(
+    90deg,
+    var(--page-face-dark, #d8cbb0),
+    var(--page-face-light, #f8f1e2) 45%,
+    var(--page-face-mid, #e4d7bc)
+  );
+  transform: translate(-50%, -50%) rotateY(90deg) translateZ(calc(var(--face-w) / 2));
+}
+
+.book-face__pages--top {
+  width: 100%;
+  height: var(--face-d);
+  border-radius: 1px;
+  background: linear-gradient(
+    180deg,
+    var(--page-face-light, #f8f1e2),
+    var(--page-face-mid, #e4d7bc) 60%,
+    var(--page-face-dark, #d8cbb0)
+  );
+  transform: translate(-50%, -50%) rotateX(90deg) translateZ(calc(var(--face-h) / 2));
+}
+
+.book-face__back {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  border-radius: 1px 4px 4px 1px;
+  background: linear-gradient(160deg, var(--face-to), var(--face-from));
+  backface-visibility: hidden;
+  transform: translate(-50%, -50%) rotateY(180deg) translateZ(calc(var(--face-d) / 2));
+}
+
+.library__nothing {
+  color: var(--ink-soft);
+  text-align: center;
+  font-family: var(--font-ui);
+}
+
+.library__tabs {
+  margin: 8px 16px 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.library__tabs button {
+  flex: 1 0 auto;
+  padding: 9px 10px;
+}
+
+.library__shelves {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 0 20px;
+}
+
+.library__shelf-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.library__shelves > .library__nothing {
+  margin: 0 16px 22px;
+}
+
+/* Wide screens show every cabinet at once in a responsive grid. The column
+   math mirrors shelfColumns/shelfColumnWidth in shelf.ts: 16px side padding,
+   16px column gap, 520px minimum cabinet width. */
+.library__shelves--wide {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: repeat(auto-fill, minmax(520px, 1fr));
+  column-gap: 16px;
+  row-gap: 24px;
+  align-content: stretch;
+  align-items: stretch;
+  padding: 12px 16px 16px;
+}
+
+.cabinet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Every wide-screen cabinet is its own bounded wall panel: a crisp ring, a
+   soft outer halo and its own wallpaper/background make neighbours read as
+   separate cabinets instead of one continuous shelf. */
+.library__shelves--wide .cabinet {
+  position: relative;
+  padding: 0 0 4px;
+  border-radius: 20px;
+  background-color: var(--paper-soft);
+  background-image: linear-gradient(165deg, var(--paper-soft), var(--paper));
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 36%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--paper) 62%, transparent),
+    0 18px 38px -22px rgb(0 0 0 / 70%);
+}
+
+.library__shelves--wide .cabinet--wallpaper {
+  background-color: var(--paper-deep);
+  background-image:
+    linear-gradient(
+      180deg,
+      rgb(10 7 5 / 46%) 0%,
+      rgb(10 7 5 / 12%) 24%,
+      rgb(10 7 5 / 16%) 72%,
+      rgb(10 7 5 / 42%) 100%
+    ),
+    var(--cabinet-wallpaper);
+}
+
+.cabinet__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 2px;
+}
+
+.cabinet__name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cabinet__count {
+  flex: none;
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.cabinet__edit {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--ink-soft);
+}
+
+.cabinet__edit .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.cabinet--wallpaper .cabinet__head {
+  color: #fff;
+}
+
+.cabinet--wallpaper .cabinet__name {
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+.cabinet--wallpaper .cabinet__count,
+.cabinet--wallpaper .cabinet__edit {
+  color: rgb(255 255 255 / 80%);
+}
+
+/* --- add fab ------------------------------------------------------------ */
+
+.add-fab {
+  position: fixed;
+  right: calc(16px + var(--safe-right));
+  bottom: calc(84px + var(--safe-bottom));
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.add-fab__button {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--wine);
+  color: var(--color-accent-fg);
+  transition: transform 0.16s ease;
+}
+
+.add-fab .add-fab__icon {
+  width: 26px;
+  height: 26px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.add-fab__button:active {
+  transform: scale(0.94);
+}
+
+.add-fab--open .add-fab__icon {
+  transform: rotate(45deg);
+}
+
+.add-fab__menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--color-app-card);
+  box-shadow: var(--shadow);
+  transform-origin: bottom right;
+}
+
+.add-fab__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.add-fab__item .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--wine);
+}
+
+.add-fab__item:active {
+  background: var(--paper-deep);
+}
+
+@media (hover: hover) {
+  .add-fab__item:hover {
+    background: var(--paper-deep);
+  }
+}
+
+.add-fab-menu-enter-active,
+.add-fab-menu-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.add-fab-menu-enter-from,
+.add-fab-menu-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .add-fab__button,
+  .add-fab__icon,
+  .add-fab-menu-enter-active,
+  .add-fab-menu-leave-active {
+    transition: none;
+  }
+}
+
+/* --- shelf -------------------------------------------------------------- */
+
+/* Shelves stay visible on every status tab; a freshly added row unfolds smoothly. */
+.shelf-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  margin-bottom: 8px;
+  transition:
+    grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    margin-bottom 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.22s ease;
+}
+
+.shelf-row-enter-from,
+.shelf-row-leave-to {
+  grid-template-rows: 0fr;
+  margin-bottom: 0;
+  opacity: 0;
+}
+
+.shelf-row-leave-active {
+  pointer-events: none;
+}
+
+/* While useSmoothHeight tweens the height, clip the overflowing shelf at the
+   expanding wrapper edge so nothing pops over the neighboring rows. */
+.shelf-wrap.height-animating {
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-wrap {
+    transition: none;
+  }
+}
+
+.shelf {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 10px;
+  overflow: clip;
+  overflow-clip-margin: 10px;
+  border-radius: 16px;
+  /* Camera slightly above and to the side: books turn just a little,
+     as if caught mid-grab, but far less than the floating drag ghost. */
+  --shelf-turn: 10deg;
+  --shelf-pitch: 7deg;
+  /* Plank projection shared with the row padding so the full 3D board
+     (including its right end) stays inside the clipped shelf. */
+  --plank-back: 130px;
+  --plank-front: 30px;
+  --plank-depth: calc(var(--plank-back) + var(--plank-front));
+  --plank-inset: 2px;
+  /* tan(10deg) * 160px ≈ 28.21px, rounded up in shelf.ts (SHELF_PLANK_END). */
+  --plank-end: 29px;
+  --plank-books-gap: 8px;
+}
+
+/* Anchor the shelf to the bottom while its height tweens so the plank keeps
+   moving smoothly instead of jumping to the new row height. */
+.shelf-wrap.height-animating > .shelf {
+  align-self: end;
+}
+
+.shelf__books {
+  position: relative;
+  z-index: 1;
+  /* Shelves never scroll horizontally: the width limit splits/spills books
+     instead, and anything transiently wider is clipped here. */
+  overflow: clip;
+}
+
+.shelf__row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  /* Packed spine-to-spine: no gaps; volume comes from the turned box faces,
+     contact/cast shadows and the shaded spine edges. */
+  gap: 0;
+  /* Fixed to the shelf width so the plank stays put and never pans sideways. */
+  width: 100%;
+  /* Room below the baseline for the 3D wooden plank (top depth + thickness);
+     books grow the row naturally, an empty shelf hugs its plank. */
+  min-height: 77px;
+  /* The right padding reserves the plank's projected right end so books stop
+     at the front lip while the whole board remains visible. */
+  padding: 12px calc(var(--plank-inset) + var(--plank-end) + var(--plank-books-gap)) 36px 10px;
+}
+
+.shelf__books-track {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+}
+
+/* Soft ambient shadow behind the packed row: blends into the wallpaper and
+   the plank top without drawing a hard silhouette slab. */
+.shelf__books-track::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 6px;
+  right: -16px;
+  bottom: -5px;
+  left: -8px;
+  background:
+    radial-gradient(ellipse 46% 42% at 50% 55%, rgb(26 13 5 / 30%), transparent 100%),
+    radial-gradient(ellipse 42% 38% at 56% 58%, rgb(26 13 5 / 18%), transparent 100%);
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+/* A grabbed or still-settling book keeps its slot width as the prepared gap;
+   without this the ambient shadow behind the track would stay as a dark blob
+   on the wallpaper while the book is already in the drag ghost. */
+.shelf__books-track--lifting::before {
+  opacity: 0;
+}
+
+.shelf__books-track--empty::before {
+  opacity: 0;
+}
+
+/* Books stay mounted while filtering: a hidden book collapses its slot width
+   to zero so the remaining spines glide together instead of re-rendering. */
+.book-slot {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  padding-top: 6px;
+  margin-top: -6px;
+  /* Clip while a filtered slot collapses; visible slots let the turned
+     book's cover edge peek out past the spine box. */
+  transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.book-slot--filtered {
+  clip-path: inset(0);
+  pointer-events: none;
+}
+
+/* The grabbed book is already flying in the drag ghost: its slot collapses
+   smoothly over the source shelf, or stays full width as the prepared drop
+   gap on the shelf under the pointer. */
+.book-slot--lifted {
+  pointer-events: none;
+}
+
+/* Remaining books glide closed/open when one is lifted, dropped or reordered. */
+.shelf-move {
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shelf-enter-active {
+  transition: opacity 0.2s ease;
+}
+
+.shelf-enter-from {
+  opacity: 0;
+}
+
+.shelf-leave-active {
+  pointer-events: none;
+  transition:
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease;
+}
+
+.shelf-leave-to {
+  width: 0 !important;
+  opacity: 0;
+}
+
+/* A wooden board built like a shelf book's CSS 3D box: same body rotation
+   (--shelf-turn / pitch) and same face construction (front, top, right end).
+   The perspective is gentler than a book's because the board is much wider —
+   it keeps the right end face visible the way books show their covers. */
+.shelf__plank {
+  --plank-thick: 17px;
+  /* Needs to READ deeper than the books too: the camera is almost level
+     (7deg pitch), so a 118px book's cover shows as ~15px while the board's
+     top face shrinks by sin(7deg). 130px behind the spines + 30px front lip
+     gives a clearly deeper visible plank than any book without eating the row. */
+  /* Default finish (oak); shelfWoodStyle() overrides these per shelf. */
+  --plank-wood-edge: #c6985f;
+  --plank-wood-mid: #dcb37b;
+  --plank-wood-light: #e5c18d;
+  --plank-end-light: #d2a46c;
+  --plank-end-mid: #b98650;
+  --plank-end-dark: #996b3a;
+  --plank-grain: rgb(104 62 26 / 17%);
+  --plank-grain-soft: rgb(100 60 25 / 8%);
+  position: absolute;
+  /* Leave room on the right for the projected top/right-end overhang. */
+  right: calc(var(--plank-inset) + var(--plank-end));
+  bottom: 14px;
+  left: var(--plank-inset);
+  z-index: 0;
+  height: var(--plank-thick);
+  isolation: isolate;
+  pointer-events: none;
+}
+
+/* Soft drop shadow under and to the right of the board on the wallpaper,
+   grounding it as a wall-mounted shelf instead of a floating bar. */
+.shelf__plank::before {
+  content: "";
+  position: absolute;
+  right: -8px;
+  bottom: -13px;
+  left: -2px;
+  height: 26px;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 78% 58% at 42% 22%, rgb(16 9 4 / 46%), transparent 72%),
+    radial-gradient(ellipse 100% 72% at 54% 28%, rgb(16 9 4 / 26%), transparent 80%);
+  pointer-events: none;
+}
+
+/* The plank is also pre-projected to 2D (same fixed camera angles as the
+   books): its top and right end become scaled strips painted with the shelf. */
+.shelf__plank-body {
+  position: absolute;
+  inset: 0;
+}
+
+.shelf__plank-face {
+  position: absolute;
+}
+
+/* Front lip of the board: thickness T, facing the viewer. Matte wood grain
+   runs along the length with soft underside shading, no glossy edge. */
+.shelf__plank-face--front {
+  inset: 0;
+  border-radius: 0;
+  background:
+    /* Soft shading only: slightly darker rounded underside. */
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      transparent 58%,
+      rgb(0 0 0 / 7%) 80%,
+      rgb(0 0 0 / 24%) 100%
+    ),
+    /* Irregular horizontal wood grain along the board length. */
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 2px,
+      var(--plank-grain-soft) 2px 3px,
+      transparent 3px 6px,
+      var(--plank-grain) 6px 7px,
+      transparent 7px 12px
+    ),
+    linear-gradient(
+      90deg,
+      var(--plank-wood-edge) 0%,
+      var(--plank-wood-mid) 8%,
+      var(--plank-wood-light) 26%,
+      var(--plank-wood-mid) 55%,
+      var(--plank-wood-mid) 82%,
+      var(--plank-wood-edge) 100%
+    );
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 24%);
+}
+
+/* Top surface of the board: horizontal plane compressed by the 7deg pitch,
+   then sheared right by the 10deg turn (2D transforms, no 3D layers). */
+.shelf__plank-face--top {
+  bottom: 100%;
+  left: 0;
+  width: 100%;
+  height: var(--plank-depth);
+  border-radius: 0;
+  transform-origin: 50% 100%;
+  transform: scaleY(0.12187) skewX(-10deg);
+  background:
+    /* Slightly shaded back/front edges, no specular wash. */
+    linear-gradient(
+      180deg,
+      rgb(0 0 0 / 10%) 0%,
+      transparent 16%,
+      transparent 84%,
+      rgb(0 0 0 / 6%) 100%
+    ),
+    /* Long organic wood fibres running along the board length. */
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 10px,
+      var(--plank-grain-soft) 10px 13px,
+      transparent 13px 24px,
+      var(--plank-grain) 24px 26px,
+      transparent 26px 44px
+    ),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 4px,
+      rgb(255 255 255 / 4%) 4px 5px,
+      transparent 5px 9px
+    ),
+    /* Uniform subtle lift so the top reads lighter than the front lip. */
+    linear-gradient(180deg, rgb(255 248 236 / 8%) 0%, rgb(255 248 236 / 8%) 100%),
+    linear-gradient(
+      90deg,
+      var(--plank-wood-edge) 0%,
+      var(--plank-wood-mid) 16%,
+      var(--plank-wood-light) 46%,
+      var(--plank-wood-mid) 78%,
+      var(--plank-wood-edge) 100%
+    );
+  box-shadow: none;
+}
+
+/* Visible right end of the board (the same face a book shows as its cover). */
+.shelf__plank-face--right {
+  top: 0;
+  left: 100%;
+  width: var(--plank-depth);
+  height: 100%;
+  border-radius: 0;
+  transform-origin: 0 50%;
+  transform: skewY(-35.06deg) scaleX(0.17365);
+  background:
+    /* Darker seam where the end meets the front lip and a shaded underside. */
+    linear-gradient(
+      90deg,
+      rgb(0 0 0 / 20%) 0%,
+      transparent 18%,
+      transparent 86%,
+      rgb(0 0 0 / 12%) 100%
+    ),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      transparent 45%,
+      rgb(0 0 0 / 12%) 75%,
+      rgb(0 0 0 / 32%) 100%
+    ),
+    /* Fine grain running with the board depth, not vertical slats. */
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 1px,
+      var(--plank-grain-soft) 1px 2px,
+      transparent 2px 5px
+    ),
+    linear-gradient(
+      90deg,
+      var(--plank-end-light) 0%,
+      var(--plank-end-mid) 55%,
+      var(--plank-end-dark) 100%
+    );
+  box-shadow: none;
+}
+
+/* --- 3D books on the shelf ----------------------------------------------- */
+
+/* Shelf copies are pre-projected to 2D: the camera angle is fixed (8deg turn,
+   5deg pitch), so each face is drawn with cheap 2D transforms and painted
+   into the shelf scroll layer. Live CSS 3D (perspective + preserve-3d +
+   per-face transforms) turned 40 books into ~240 composited layers, which
+   stalls mobile WebView. Only the dragged/settling ghost (.book--floating)
+   keeps the real CSS 3D box. */
+.book {
+  position: relative;
+  flex: none;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* A press on a spine starts a drag in any direction at once; page scrolling
+     remains available on shelf background, headers and gaps between books. */
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Warm contact + soft cast shadow as cached gradients instead of two
+   drop-shadow filters rasterizing each book's whole 3D subtree every frame.
+   The shadow sits on the plank below the book foot and stretches right past
+   the visible cover edge so each book reads as a grounded solid object. */
+.book::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--book-shadow-left, 0px) - 8px);
+  right: calc(var(--book-shadow-right, 0px) - 14px);
+  bottom: -6px;
+  height: 20px;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 40% 44% at 40% 48%, rgb(32 16 5 / 55%), transparent 100%),
+    radial-gradient(ellipse 40% 46% at 58% 50%, rgb(32 16 5 / 24%), transparent 100%);
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+  z-index: -1;
+}
+
+.book--floating::before {
+  display: none;
+}
+
+/* A book lifted into the drag ghost, and the flying slot ghost that replaces
+   it, carry no shelf shadow: hide the contact shadow while settling so the
+   full-size copy can fade it back in smoothly when the ghost lands. */
+.book-slot--lifted > .book::before,
+.book-slot--settling > .book::before {
+  opacity: 0;
+}
+
+/* Only the floating ghost keeps drop shadows and live CSS 3D: one element at
+   a time instead of every book on the shelf. */
+.book--floating {
+  --shelf-turn: 10deg;
+  --shelf-pitch: 7deg;
+  --book-shadow: drop-shadow(2px 4px 3px rgb(20 11 5 / 34%))
+    drop-shadow(14px 22px 18px rgb(20 11 5 / 36%));
+  /* Zero-alpha shadows keep the same filter function list so the fade is a
+     smooth interpolation instead of snapping the filter away. */
+  --book-shadow-gone: drop-shadow(0 0 0 rgb(20 11 5 / 0%)) drop-shadow(0 0 0 rgb(20 11 5 / 0%));
+  filter: var(--book-shadow);
+  pointer-events: none;
+  perspective: 820px;
+  perspective-origin: 50% 58%;
+}
+
+.book-slot > .book {
+  /* The projected box starts left of the unrotated spine box; shift it right
+     so the spine starts at the slot's left edge without adding any gap. */
+  margin-left: var(--book-shift-x, 0px);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 0.22s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.book-slot--filtered > .book {
+  opacity: 0;
+  transform: translateY(8px) scale(0.88);
+}
+
+/* The grabbed book is already flying in the drag ghost: hide the shelf copy
+   at once (no fade delay) while its slot width collapses smoothly. */
+.book-slot--lifted > .book {
+  opacity: 0;
+  transition: none;
+}
+
+/* While the released ghost flies into the slot, the real shelf copy waits
+   invisibly; as soon as it lands it appears without a fade. */
+.book-slot--settling {
+  pointer-events: none;
+  /* The drop ghost is position: fixed inside this slot so neighbours stack
+     naturally; a FLIP transform on the slot would become its containing block
+     and throw the ghost off (or clip it). The book itself is invisible here. */
+  transform: none !important;
+  transition: none !important;
+}
+
+.book-slot--settling > .book {
+  opacity: 0;
+  transition: none;
+}
+
+.book-slot--landed > .book {
+  opacity: 1;
+  transition: none;
+}
+
+body.book-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.book__body {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .book:hover .book__body {
+    transform: translateY(-4px);
+  }
+}
+
+.book:active .book__body {
+  transform: translateY(-2px);
+}
+
+/* The spine is the front face of the standing book. On the shelf it is
+   painted with the exact fixed-camera 2D projection matrix (matrix3d-derived
+   affine) instead of a live CSS 3D transform. */
+.book__spine {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(6px * var(--book-scale, 1));
+  width: 100%;
+  height: 100%;
+  padding: calc(11px * var(--book-scale, 1)) 0 calc(10px * var(--book-scale, 1));
+  overflow: hidden;
+  border-radius: 0;
+  background: linear-gradient(180deg, var(--book-from), var(--book-to));
+  color: var(--book-ink);
+  box-shadow:
+    inset 1px 0 0 rgb(255 255 255 / 10%),
+    inset -1px 0 0 rgb(0 0 0 / 22%),
+    inset 0 -2px 4px rgb(0 0 0 / 22%);
+  transform-origin: 0 0;
+  transform: matrix(var(--book-spine-m, 1, 0, 0, 1, 0, 0));
+}
+
+/* Soft matte-rounded spine shading over both generated and scanned spines:
+   a faint diffuse light band, gentle falloff and dark back edge keep the
+   packed spine voluminous without a glossy plastic highlight. */
+.book__spine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(0 0 0 / 20%) 0%,
+      rgb(255 255 255 / 4%) 10%,
+      rgb(255 255 255 / 9%) 26%,
+      rgb(255 255 255 / 2%) 46%,
+      transparent 62%,
+      rgb(0 0 0 / 10%) 80%,
+      rgb(0 0 0 / 32%) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 5%) 0%,
+      transparent 8%,
+      transparent 88%,
+      rgb(0 0 0 / 24%) 100%
+    );
+  pointer-events: none;
+}
+
+.book__spine-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book__spine-band {
+  flex: none;
+  width: 70%;
+  height: calc(4px * var(--book-scale, 1));
+  border-radius: 2px;
+  background: var(--book-accent);
+  opacity: 0.85;
+}
+
+.book__spine-title {
+  flex: 1;
+  max-width: 100%;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-family: var(--font-serif);
+  font-size: calc(13px * var(--book-scale, 1));
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book__spine-author {
+  max-height: 42%;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-family: var(--font-ui);
+  font-size: calc(10px * var(--book-scale, 1));
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+/* A grabbed book is lifted off the shelf as a full 3D box: the spine in
+   front, with the cover, top page block and back board visible. The 12deg
+   pitch compensates for the close 820px perspective (whose vanishing point
+   sits below the book), so the top pages stay clearly visible while lifted. */
+@keyframes book-lift {
+  from {
+    transform: translateZ(calc(-1 * var(--book-cover-w) / 2)) translateY(0) rotateY(-3deg)
+      rotateX(-2deg) scale(0.94);
+  }
+
+  to {
+    transform: translateZ(calc(-1 * var(--book-cover-w) / 2)) translateY(-4px) rotateY(-18deg)
+      rotateX(-12deg) scale(1.05);
+  }
+}
+
+.book.book--floating .book__body {
+  transform-origin: 50% 100% 0;
+  transform-style: preserve-3d;
+  transform: translateZ(calc(-1 * var(--book-cover-w) / 2)) translateY(-4px) rotateY(-18deg)
+    rotateX(-12deg) scale(1.05);
+  transition: none;
+  animation: book-lift 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+/* On release the floating book arcs to the prepared slot while rotating
+   spine-forward, dipping into the shelf depth and settling with a tiny
+   overshoot before handing over to the real shelf copy. */
+@keyframes drag-ghost-drop {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  60% {
+    transform: translate3d(
+      calc(var(--drop-x, 0px) * 0.86),
+      calc(var(--drop-y, 0px) * 0.86 - 7px),
+      0
+    );
+  }
+
+  100% {
+    transform: translate3d(var(--drop-x, 0px), var(--drop-y, 0px), 0);
+  }
+}
+
+@keyframes book-into-shelf {
+  0% {
+    transform: translateZ(calc(-1 * var(--book-cover-w) / 2)) translateY(-4px) rotateY(-18deg)
+      rotateX(-12deg) scale(1.05);
+  }
+
+  42% {
+    transform: translateZ(calc(-1 * var(--book-cover-w) / 2 - 12px)) translateY(-6px)
+      rotateY(-15deg) rotateX(-9deg) scale(1.035);
+  }
+
+  76% {
+    transform: translateZ(calc(-1 * var(--book-cover-w) / 2 + 2px)) translateY(1px) rotateY(-10deg)
+      rotateX(-6deg) scale(0.986);
+  }
+
+  100% {
+    transform: translateZ(calc(-1 * var(--book-cover-w) / 2)) translateY(0)
+      rotateY(calc(-1 * var(--shelf-turn, 10deg))) rotateX(calc(-1 * var(--shelf-pitch, 7deg)))
+      scale(1);
+  }
+}
+
+@keyframes book-shadow-drop {
+  from {
+    filter: var(--book-shadow);
+    perspective: 820px;
+  }
+
+  to {
+    filter: var(--book-shadow-gone);
+    perspective: 1800px;
+  }
+}
+
+.drag-ghost--dropping.drag-ghost--flying {
+  animation: drag-ghost-drop 0.34s cubic-bezier(0.22, 0.72, 0.24, 1) both;
+  will-change: transform;
+}
+
+/* The released ghost lives inside the target shelf slot, so it is in normal
+   DOM order among the spines: left neighbours paint under it and right
+   neighbours paint over its 3D cover, exactly like a real shelf book, instead
+   of the cover overlapping the books on the right. */
+.shelf .drag-ghost--dropping {
+  z-index: 0;
+}
+
+.drag-ghost--dropping .book.book--floating .book__body {
+  animation: none;
+}
+
+/* The fresh slot ghost has no previous computed style to transition from, so
+   the shadow fade has to run as an animation alongside the flight. */
+.drag-ghost--dropping.drag-ghost--flying .book.book--floating {
+  animation: book-shadow-drop 0.34s cubic-bezier(0.22, 0.72, 0.24, 1) both;
+}
+
+.drag-ghost--dropping.drag-ghost--flying .book.book--floating .book__body {
+  animation: book-into-shelf 0.34s cubic-bezier(0.22, 0.72, 0.24, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drag-ghost--dropping.drag-ghost--flying,
+  .drag-ghost--dropping.drag-ghost--flying .book.book--floating,
+  .drag-ghost--dropping.drag-ghost--flying .book.book--floating .book__body {
+    animation: none;
+  }
+}
+
+.book.book--floating .book__spine {
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  box-shadow:
+    inset 1px 0 0 rgb(255 255 255 / 10%),
+    inset -2px 0 3px rgb(0 0 0 / 20%);
+  transform-origin: 50% 50%;
+  transform: translateZ(calc(var(--book-cover-w) / 2));
+}
+
+.book .book__cover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(5px * var(--book-scale, 1));
+  width: var(--book-cover-w);
+  height: 100%;
+  padding: calc(12px * var(--book-scale, 1)) calc(10px * var(--book-scale, 1));
+  overflow: hidden;
+  border-radius: 0;
+  background: linear-gradient(145deg, var(--book-from), var(--book-to));
+  color: var(--book-ink);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 14%),
+    inset -1px 0 2px rgb(0 0 0 / 20%);
+  transform-origin: 0 0;
+  transform: matrix(var(--book-cover-m, 1, 0, 0, 1, 0, 0));
+}
+
+/* Bevel + rounded-cover shading over both generated and photo covers: the
+   hinge groove sits at the spine, the outer edge turns away from the light. */
+.book .book__cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(0 0 0 / 24%) 0%,
+      transparent 14%,
+      transparent 74%,
+      rgb(0 0 0 / 14%) 88%,
+      rgb(0 0 0 / 34%) 100%
+    ),
+    linear-gradient(180deg, transparent 0%, transparent 86%, rgb(0 0 0 / 22%) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 5%),
+    inset -1px 0 2px rgb(0 0 0 / 24%);
+  pointer-events: none;
+}
+
+.book.book--floating .book__cover {
+  top: 0;
+  left: calc(100% - var(--book-cover-w) / 2);
+  height: 100%;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  transform: rotateY(90deg);
+}
+
+.book .book__cover--photo {
+  padding: 0;
+  background: #efe5cf;
+}
+
+.book .book__cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The prefiltered strip is ~2x wider than its projected aspect (oversampled
+   across the width), so object-fit: cover would crop most of the cover height.
+   Stretch the whole strip over the face and let the CSS projection narrow it. */
+.book .book__cover-img--strip {
+  object-fit: fill;
+}
+
+.book .book__cover-ornament {
+  position: absolute;
+  inset: calc(8px * var(--book-scale, 1));
+  border: 1px solid var(--book-accent);
+  border-radius: 2px 4px 4px 2px;
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.book .book__cover-title {
+  position: relative;
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  font-family: var(--font-serif);
+  font-size: calc(14px * var(--book-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.book .book__cover-author {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: calc(10px * var(--book-scale, 1));
+  line-height: 1.15;
+  opacity: 0.8;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Shelf covers are only a thin angled edge: keep the gradient and frame,
+   not squeezed, unreadable title glyphs. */
+.book:not(.book--floating) .book__cover-title,
+.book:not(.book--floating) .book__cover-author {
+  display: none;
+}
+
+.book .book__pages {
+  position: absolute;
+  display: block;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--book-cover-w);
+  border-radius: 0;
+  /* Smooth page-block shading with a lit lip and shaded back edge. No ruled
+     sheet lines: at shelf scale they read as cracks/micro-gaps in the block. */
+  background:
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 9%) 0%,
+      transparent 18%,
+      transparent 78%,
+      var(--page-shade, rgb(74 52 25 / 22%)) 100%
+    ),
+    linear-gradient(
+      90deg,
+      var(--page-dark, #e5d7ba) 0%,
+      var(--page-light, #ecdfc8) 22%,
+      var(--page-mid, #dccdae) 55%,
+      var(--page-light, #ecdfc8) 78%,
+      var(--page-edge, #cbbd9f) 100%
+    );
+  /* Exact perspective map: affine differs by a few px on thick books, which
+     opened a seam or made the page block overhang the cover. */
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 10%),
+    inset 0 -1px 1px var(--page-shade, rgb(74 52 25 / 18%));
+  transform-origin: 0 0;
+  transform: matrix3d(var(--book-pages-m3d, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+}
+
+.book.book--floating .book__pages {
+  top: calc(-1 * var(--book-cover-w) / 2);
+  left: 0;
+  width: 100%;
+  height: var(--book-cover-w);
+  backface-visibility: hidden;
+  transform-origin: 50% 50%;
+  transform: rotateX(90deg);
+}
+
+/* The ghost is positioned by its top-left like the shelf book, so grabbing
+   keeps it exactly under the pointer instead of snapping to a fixed anchor. */
+.drag-ghost {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  transform-origin: 50% 60%;
+}
+
+.drag-ghost-leave-active {
+  transition:
+    transform 0.18s cubic-bezier(0.4, 0, 1, 1),
+    opacity 0.16s ease;
+}
+
+.drag-ghost-leave-to {
+  transform: scale(0.9);
+  opacity: 0;
+}
+
+/* Successful drops hand the ghost over to a slot-sized ghost inside the shelf
+   in the same frame, so the body-level dragging ghost disappears at once. */
+.drag-ghost-none-leave-active {
+  display: none;
+  transition: none;
+}
+
+body:has(.drag-ghost) {
+  cursor: grabbing;
+}
+
+/* --- tabbar ------------------------------------------------------------- */
+
+/* The bar is a solid surface with a shaped hump that translates between
+   tab slots (compositor-only), while the active badge blooms from a dot at
+   the icon centre up into the raised circle. No per-frame path redraws.
+   The hump and bubble rise are kept shallow so the active tab reads as a
+   gentle swell rather than a tall notch. */
+.tabbar {
+  --bar-h: 46px;
+  --bar-pad: 20px;
+  --bubble: 46px;
+  --bubble-rise: 12px;
+  --hump-rise: 16px;
+  --hump-w: clamp(112px, 36vw, 132px);
+  --swim-dur: 0.7s;
+  --swim-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --bloom-delay: 0.16s;
+  --bloom-dur: 0.48s;
+  --bloom-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --bar-bg: var(--color-app-card);
+  position: relative;
+  z-index: 2;
+  display: flex;
+  height: calc(var(--bar-h) + var(--safe-bottom));
+  padding: 0 var(--bar-pad) var(--safe-bottom);
+  background: transparent;
+}
+
+/* Opaque instead of translucent/backdrop-filter: blurring scrolling 3D
+   shelves behind the tabbar was a major per-frame cost on mobile WebView,
+   and overlapping translucent hump + bar would darken the seam. */
+.tabbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--bar-bg);
+}
+
+.tabbar__hump {
+  position: absolute;
+  top: calc(-1 * var(--hump-rise));
+  left: var(--bar-pad);
+  z-index: 0;
+  display: flex;
+  justify-content: center;
+  width: calc((100% - 2 * var(--bar-pad)) / var(--tabs));
+  height: calc(var(--hump-rise) + 22px);
+  color: var(--bar-bg);
+  pointer-events: none;
+  transform: translateX(calc(var(--active-index) * 100%));
+  transition: transform var(--swim-dur) var(--swim-ease);
+  will-change: transform;
+}
+
+.tabbar__hump svg {
+  display: block;
+  width: var(--hump-w);
+  height: 100%;
+}
+
+.tabbar__hump path {
+  fill: currentColor;
+}
+
+.tabbar__item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  height: var(--bar-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+}
+
+.tabbar__badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--bubble);
+  height: var(--bubble);
+  margin: calc(-1 * var(--bubble) / 2) 0 0 calc(-1 * var(--bubble) / 2);
+  border-radius: 50%;
+  background: var(--wine);
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--wine) 70%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0) scale(0.15);
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 1, 1),
+    opacity 0.18s ease;
+  will-change: transform, opacity;
+}
+
+.tabbar__icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 1, 1),
+    color 0.18s ease;
+}
+
+.tabbar__icon .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.tabbar__update-dot {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--bar-bg);
+}
+
+.tabbar__item--active {
+  color: var(--color-accent-fg);
+}
+
+.tabbar__item--active .tabbar__badge {
+  opacity: 1;
+  transform: translateY(calc(-1 * var(--bubble-rise))) scale(1);
+  transition:
+    transform var(--bloom-dur) var(--bloom-ease) var(--bloom-delay),
+    opacity 0.2s ease var(--bloom-delay);
+}
+
+.tabbar__item--active .tabbar__icon {
+  transform: translateY(calc(-1 * var(--bubble-rise)));
+  transition:
+    transform var(--bloom-dur) var(--bloom-ease) var(--bloom-delay),
+    color 0.2s ease var(--bloom-delay);
+}
+
+@media (hover: hover) {
+  .tabbar__item:not(.tabbar__item--active):hover {
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabbar__hump,
+  .tabbar__badge,
+  .tabbar__icon,
+  .tabbar__item--active .tabbar__badge,
+  .tabbar__item--active .tabbar__icon {
+    transition: none;
+  }
+}
+
+/* --- book sheet --------------------------------------------------------- */
+
+.sheet__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sheet__preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 78px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--paper-deep);
+  cursor: pointer;
+}
+
+.size-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+}
+
+.size-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.size-slider__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.size-slider__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.size-slider__value input {
+  width: 64px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: right;
+}
+
+.size-slider__value em {
+  color: var(--ink-soft);
+  font-style: normal;
+  font-size: 12px;
+}
+
+.field input.size-slider__range {
+  width: 100%;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  accent-color: var(--wine);
+  cursor: pointer;
+}
+
+.sheet__book3d {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.sheet__book3d .book3d {
+  flex: none;
+  border-radius: 16px;
+}
+
+.sheet__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sheet__placeholder {
+  font-size: 24px;
+  color: var(--wine);
+}
+
+.sheet__meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sheet__title {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: none;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.sheet__author {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.sheet__isbn {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.sheet__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.sheet__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 1px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.sheet__progress-track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--paper-deep);
+}
+
+.sheet__progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--wine),
+    color-mix(in srgb, var(--color-accent) 68%, white)
+  );
+  transition: width 0.25s ease;
+}
+
+.sheet__progress b {
+  min-width: 3.5ch;
+  color: var(--wine);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet__progress-fill {
+    transition: none;
+  }
+}
+
+/* --- quotes ------------------------------------------------------------- */
+
+.quotes h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.quotes__book {
+  margin: -2px 0 12px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.quotes__list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quotes__item {
+  min-width: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--wine);
+  border-radius: 0 10px 10px 0;
+  background: var(--white);
+}
+
+.quotes__item blockquote {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.quotes__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.quotes__meta .icon-btn {
+  width: 30px;
+  height: 30px;
+}
+
+.quotes__empty {
+  margin: 0 0 10px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.quotes__add textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  resize: none;
+  line-height: 20px;
+  min-height: 62px;
+  max-height: 162px;
+  overflow-y: hidden;
+  outline: none;
+}
+
+.quotes__row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.quotes__row input {
+  width: 90px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+}
+
+.quotes__row .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.quotes + .btn--danger {
+  margin-top: 18px;
+}
+
+/* --- book context menu -------------------------------------------------- */
+
+.context-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.context-menu__head {
+  margin-bottom: 0;
+}
+
+.context-menu__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.context-menu__author {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.context-menu__statuses {
+  margin-bottom: 2px;
+}
+
+.context-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-inline: -18px;
+  padding: 8px 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.context-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: 15px;
+}
+
+.context-menu__item:active {
+  background: var(--paper-deep);
+}
+
+.context-menu__item .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--wine);
+}
+
+.context-menu__value {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-style: normal;
+}
+
+.context-menu__item--danger {
+  color: var(--danger);
+}
+
+.context-menu__item--danger .icon {
+  color: var(--danger);
+}
+
+/* --- modal -------------------------------------------------------------- */
+
+/* Mobile-first: a bottom sheet with a grabber and safe-area padding. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: rgb(30 22 18 / 45%);
+}
+
+.modal {
+  width: 100%;
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 10px 18px calc(22px + var(--safe-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--paper);
+  box-shadow: 0 -18px 40px -18px rgb(0 0 0 / 35%);
+  outline: none;
+}
+
+.modal::before {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-app-text) 25%, transparent);
+}
+
+.modal__head {
+  margin-bottom: 12px;
+}
+
+.modal__title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.modal__actions > * {
+  flex: 1;
+}
+
+.prompt__input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  font-size: 15px;
+  outline: none;
+}
+
+.picker__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.picker__item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.picker__row {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+  font-size: 15px;
+}
+
+.picker__row--active {
+  background: var(--wine-soft);
+  color: var(--wine);
+  font-weight: 600;
+}
+
+.picker__count {
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.picker__wallpapers {
+  margin: 12px 0 0;
+}
+
+.picker__wallpapers h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.wallpaper-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 6px 5px;
+  padding: 2px;
+}
+
+.wallpaper-swatch {
+  flex: none;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 56 / 72;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-size: cover;
+  background-position: center;
+}
+
+.wallpaper-swatch--active {
+  border-color: var(--wine);
+}
+
+.wallpaper-swatch--none {
+  display: grid;
+  place-items: center;
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+}
+
+.wallpaper-swatch--own {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-color: var(--line);
+  border-style: dashed;
+  background: var(--white);
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.wallpaper-swatch--own .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.wallpaper-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* --- shelf wood picker ---------------------------------------------------- */
+
+.wood__hint {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.wood-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wood-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--ink);
+  text-align: left;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
+}
+
+.wood-card:active {
+  transform: scale(0.98);
+}
+
+.wood-card--active {
+  border-color: var(--wine);
+  box-shadow: 0 0 0 1px var(--wine);
+}
+
+.wood-card__sample {
+  position: relative;
+  display: block;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 8px;
+  background:
+    /* Right end of the plank. */
+    linear-gradient(90deg, transparent 0 84%, rgb(0 0 0 / 24%) 84% 100%),
+    /* Top face and the brighter front lip below it. */
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 28%) 0 44%,
+      rgb(255 255 255 / 52%) 44% 48%,
+      transparent 48% 54%,
+      rgb(0 0 0 / 22%) 100%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 4px,
+      var(--plank-grain-soft) 4px 5px,
+      transparent 5px 10px
+    ),
+    linear-gradient(180deg, var(--plank-wood-light) 0 48%, var(--plank-wood-mid) 48% 100%);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
+.wood-card__name {
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.wood-card__check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--wine);
+  color: var(--color-accent-fg);
+}
+
+.wood-card__check .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.wood-card--custom {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.wood-card--custom .wood-card__sample {
+  flex: 0 0 96px;
+}
+
+.wood-card--custom:focus-within {
+  outline: 2px solid var(--wine);
+  outline-offset: 2px;
+}
+
+.wood-card__custom-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wood-card__hex {
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wood-card__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* --- wallpaper crop ------------------------------------------------------- */
+
+.wallpaper-crop__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.wallpaper-crop__frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--paper-deep);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.wallpaper-crop__frame:active {
+  cursor: grabbing;
+}
+
+.wallpaper-crop__image {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+
+.wallpaper-crop__error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 16px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  text-align: center;
+}
+
+.wallpaper-crop__side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.wallpaper-crop__label {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.wallpaper-crop__preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.wallpaper-crop__preview-bg {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+}
+
+.wallpaper-crop__preview-wash {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    color-mix(in srgb, var(--paper) 58%, transparent),
+    color-mix(in srgb, var(--paper) 80%, transparent)
+  );
+}
+
+.wallpaper-crop__preview-name {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallpaper-crop__zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.wallpaper-crop__zoom input {
+  flex: 1;
+  accent-color: var(--wine);
+}
+
+.wallpaper-crop__hint {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* Tablets and desktops get a compact centred card instead of the sheet. */
+@media (min-width: 768px) {
+  .modal-backdrop {
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .modal {
+    width: min(420px, 100%);
+    max-height: 80dvh;
+    padding: 18px;
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+  }
+
+  .modal::before {
+    display: none;
+  }
+
+  .modal__actions > * {
+    flex: none;
+  }
+}
+
+/* --- scan --------------------------------------------------------------- */
+
+.scan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: #14100d;
+  color: #fffcf6;
+}
+
+.scan__stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #14100d;
+}
+
+.scan__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.85;
+}
+
+.scan__no-camera {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 30px;
+  color: rgb(255 252 246 / 70%);
+  text-align: center;
+  font-family: var(--font-ui);
+}
+
+.scan__no-camera .icon {
+  width: 40px;
+  height: 40px;
+}
+
+.scan__starting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: rgb(255 252 246 / 70%);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+.scan__starting p {
+  margin: 0;
+}
+
+.scan__spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgb(255 252 246 / 20%);
+  border-top-color: rgb(255 252 246 / 85%);
+  border-radius: 50%;
+  animation: scan-spin 0.9s linear infinite;
+}
+
+@keyframes scan-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.scan__frame {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  width: min(36%, 165px);
+  height: 76%;
+  transform: translateX(-50%);
+  border: 2px dashed rgb(255 252 246 / 80%);
+  border-radius: 10px;
+  transition:
+    left 0.25s ease-out,
+    top 0.25s ease-out,
+    width 0.25s ease-out,
+    height 0.25s ease-out,
+    border-color 0.25s,
+    border-radius 0.25s;
+}
+
+/* The camera found the book: the frame hugs it and the rest is dimmed. */
+.scan__frame--snap {
+  border-style: solid;
+  border-color: var(--wood);
+  border-radius: 6px;
+  box-shadow: 0 0 0 9999px rgb(20 16 13 / 35%);
+}
+
+.scan__hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(126px + var(--safe-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  color: rgb(255 252 246 / 85%);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.scan__close {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: calc(14px + var(--safe-left));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #fffcf6;
+  color: #3a2f28;
+}
+
+.scan__controls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 18px 30px calc(22px + var(--safe-bottom));
+}
+
+.scan__side {
+  justify-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  border: 0;
+  background: none;
+  color: rgb(255 252 246 / 80%);
+  font-size: 11px;
+}
+
+.scan__side--right {
+  justify-self: end;
+}
+
+.scan__shutter {
+  justify-self: center;
+  width: 72px;
+  height: 72px;
+  border: 4px solid rgb(255 252 246 / 85%);
+  border-radius: 50%;
+  background: none;
+}
+
+.scan__shutter:disabled {
+  opacity: 0.35;
+}
+
+.scan--confirm {
+  overflow: hidden;
+}
+
+.scan__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: calc(10px + var(--safe-top)) 12px 10px;
+  background: #14100d;
+  color: #fffcf6;
+}
+
+.scan__head h1 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+
+.scan__head .round-btn {
+  background: rgb(255 252 246 / 10%);
+  color: #fffcf6;
+  box-shadow: none;
+}
+
+/* crop: full-screen dark editor with floating controls */
+
+.scan--crop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+/* The same editor opened as a dialog over the book sheet. */
+.modal.crop-modal {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: #14100d;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.crop-modal::before {
+  display: none;
+}
+
+.crop-modal > .crop {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+.crop {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 64px) 14px calc(var(--safe-bottom) + 82px);
+  background: #14100d;
+}
+
+.crop__close,
+.crop__confirm {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+}
+
+.crop__close {
+  z-index: 2;
+  top: calc(14px + var(--safe-top));
+  left: calc(14px + var(--safe-left));
+  width: 44px;
+  height: 44px;
+  background: #fffcf6;
+  color: #3a2f28;
+}
+
+.crop__confirm {
+  right: calc(18px + var(--safe-right));
+  bottom: calc(20px + var(--safe-bottom));
+  width: 56px;
+  height: 56px;
+  background: var(--wine);
+  color: var(--color-accent-fg);
+}
+
+.crop__confirm:disabled {
+  opacity: 0.35;
+}
+
+.crop__stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
+.crop__img {
+  max-width: 100%;
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 160px);
+  border-radius: 4px;
+}
+
+.crop__overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.crop__handle {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid #f5c84b;
+  border-radius: 50%;
+  background: #fffcf6;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+}
+
+/* "Finding the edges" while the detector runs on the photo. */
+.crop__status {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgb(20 16 13 / 72%);
+  color: #fffcf6;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: crop-status-in 0.2s ease-out;
+}
+
+.crop__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgb(255 252 246 / 25%);
+  border-top-color: #fffcf6;
+  border-radius: 50%;
+  animation: scan-spin 0.9s linear infinite;
+}
+
+@keyframes crop-status-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+}
+
+/* search (external catalogs from the capture screen) */
+
+.scan__search {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #14100d;
+  color: #fffcf6;
+}
+
+.scan__head-spacer {
+  width: 40px;
+}
+
+.scan__search-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px calc(20px + var(--safe-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.scan__search-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.scan__search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  outline: none;
+}
+
+.scan__search-submit {
+  flex: none;
+  padding-inline: 14px;
+}
+
+.scan__search-submit .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.scan__browse-title {
+  margin: 4px 0 8px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* confirm */
+
+.scan__confirm-modal .scan__head {
+  padding: 0 0 12px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.scan__confirm-modal .scan__head .round-btn {
+  background: var(--paper-deep);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.scan__confirm-modal .scan__confirm {
+  overflow: visible;
+  background: transparent;
+}
+
+.scan__confirm-modal .scan__book3d {
+  flex: none;
+  min-height: 0;
+  max-height: none;
+  margin-bottom: 14px;
+  border-radius: 16px;
+}
+
+.scan__confirm-modal .scan__sheet {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.scan__confirm {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #14100d;
+  color: var(--ink);
+}
+
+.scan__book3d {
+  flex: 1 1 44%;
+  min-height: 230px;
+  max-height: 48dvh;
+}
+
+.scan__sheet {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 62%;
+  overflow-y: auto;
+  padding: 14px 16px calc(20px + var(--safe-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 -14px 34px rgb(0 0 0 / 30%);
+}
+
+/* 3D book preview on the confirm screen */
+
+.book3d {
+  position: relative;
+  height: 300px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #303126 0%, #1a1a12 52%, #10100b 100%);
+  color: #fffcf6;
+  font-family: var(--font-ui);
+}
+
+.sheet__book3d .book3d {
+  border-radius: 16px;
+}
+
+.book3d__host {
+  position: absolute;
+  inset: 0;
+}
+
+.book3d__gl {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.book3d__gl:active {
+  cursor: grabbing;
+}
+
+.book3d__tabs {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgb(255 252 246 / 14%);
+  border-radius: 999px;
+  background: rgb(20 16 13 / 66%);
+  transform: translateX(-50%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.book3d__tab {
+  padding: 5px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(255 252 246 / 62%);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.book3d__tab--active {
+  background: rgb(255 252 246 / 92%);
+  color: #14100d;
+}
+
+.book3d__uv {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 52px 16px 18px;
+  container-type: size;
+}
+
+.book3d__uv-sheet {
+  display: grid;
+  grid-template-columns: var(--uv-cols);
+  width: min(100cqw, calc(100cqh * var(--uv-aspect)));
+  aspect-ratio: var(--uv-aspect);
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--uv-from);
+  color: var(--uv-ink);
+  box-shadow: 0 20px 34px -14px rgb(0 0 0 / 70%);
+}
+
+.book3d__uv-face,
+.book3d__uv-spine {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  padding: 8%;
+  color: var(--uv-ink);
+  background: linear-gradient(145deg, var(--uv-from), var(--uv-to));
+}
+
+.book3d__uv-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  font-family: var(--font-ui);
+  text-align: center;
+  cursor: pointer;
+}
+
+.book3d__uv-face--back {
+  background: linear-gradient(145deg, var(--uv-to), var(--uv-from));
+}
+
+.book3d__uv-spine {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 2px;
+  border: 0;
+  background: linear-gradient(180deg, var(--uv-from), var(--uv-to));
+  cursor: pointer;
+}
+
+.book3d__uv-face img,
+.book3d__uv-spine img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book3d__uv-ornament {
+  width: 38%;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.book3d__uv-title {
+  display: -webkit-box;
+  max-width: 92%;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.book3d__uv-author {
+  max-width: 92%;
+  overflow: hidden;
+  font-size: 9.5px;
+  opacity: 0.78;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book3d__uv-spine-title,
+.book3d__uv-spine-author {
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+}
+
+.book3d__uv-spine-title {
+  font-family: var(--font-serif);
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.book3d__uv-spine-author {
+  font-family: var(--font-ui);
+  font-size: 8px;
+  opacity: 0.78;
+}
+
+.book-photo-hint {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.scan__sheet > .book-photo-hint {
+  margin-bottom: 12px;
+}
+
+.book3d__fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  pointer-events: none;
+}
+
+.book3d__fallback-book {
+  position: relative;
+  display: flex;
+  height: 100%;
+  max-height: 230px;
+  aspect-ratio: 0.76;
+  filter: drop-shadow(0 18px 22px rgb(0 0 0 / 45%));
+}
+
+.book3d__fallback-spine-wrap {
+  position: relative;
+  flex: none;
+  width: 16%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 3px 0 0 3px;
+  opacity: 0.85;
+}
+
+.book3d__fallback-spine-wrap .book3d__fallback-spine-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.book3d__fallback-spine {
+  position: relative;
+  flex: none;
+  width: 16%;
+  height: 100%;
+  overflow: hidden;
+  object-fit: cover;
+  border-radius: 3px 0 0 3px;
+  opacity: 0.85;
+}
+
+.book3d__fallback-spine--generated {
+  background: linear-gradient(180deg, #8a3c48, #5f2630);
+}
+
+.book3d__fallback-cover {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  padding: 12px;
+  border-radius: 2px 5px 5px 2px;
+  background: linear-gradient(145deg, #8a3c48, #5f2630);
+  color: #fffcf6;
+  text-align: center;
+  font-family: var(--font-serif);
+}
+
+.book3d__fallback-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.book3d__fallback-title {
+  font-size: 17px;
+  line-height: 1.15;
+}
+
+.book3d__fallback-author {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.scan__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.scan__confirm .segmented {
+  margin-bottom: 14px;
+}
+
+.scan__message {
+  margin: 10px 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  text-align: center;
+}
+
+.scan__error {
+  margin: 0 0 10px;
+  color: var(--danger);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  text-align: center;
+}
+
+.scan__results {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scan__result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  text-align: left;
+}
+
+.scan__result-cover {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 62px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+}
+
+.scan__result-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan__result-cover .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.scan__result-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.scan__result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.scan__result-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.scan__result-author,
+.scan__result-pages {
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.scan__result-source {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.scan__actions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.scan__actions .btn {
+  padding: 12px 10px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+.scan__actions .btn--ghost {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.scan__actions .scan__save {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* --- stats -------------------------------------------------------------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 20px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--white);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.card b {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  color: var(--wine);
+}
+
+.card span {
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.bar__label {
+  width: 110px;
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.bar__track {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--paper-deep);
+}
+
+.bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--wine),
+    color-mix(in srgb, var(--color-accent) 68%, white)
+  );
+}
+
+.bar__value {
+  width: 24px;
+  text-align: right;
+  flex: none;
+}
+
+/* --- profile ------------------------------------------------------------ */
+
+.profile {
+  padding-bottom: 30px;
+}
+
+.profile__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.profile__about {
+  margin: 34px 20px 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.update-card {
+  padding: 14px;
+  border: 1px solid var(--color-app-border);
+  border-radius: 16px;
+  background: var(--color-app-card);
+  font-family: var(--font-ui);
+}
+
+.update-card__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.update-card__version {
+  color: var(--color-app-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.update-card__status {
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.update-card__check {
+  flex: none;
+  padding: 9px 14px;
+  font-size: 12px;
+}
+
+.update-card__available {
+  margin-top: 12px;
+}
+
+.update-card__progress {
+  margin-bottom: 8px;
+}
+
+.update-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--paper-deep);
+}
+
+.update-progress__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width 0.2s ease;
+}
+
+.update-card__hint {
+  margin: 6px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.update-card__error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.update-card__permission {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-app-border);
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.update-card__small {
+  flex: none;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+/* --- toast -------------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(84px + var(--safe-bottom));
+  z-index: 300;
+  padding: 12px 20px;
+  border-radius: 16px;
+  background: var(--color-app-card);
+  color: var(--color-app-text);
+  border: 1px solid var(--color-app-border);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+
+/* --- transitions -------------------------------------------------------- */
+
+.modal-enter-active,
+.modal-leave-active {
+  transition: opacity 0.22s ease;
+}
+
+.modal-enter-active .modal,
+.modal-leave-active .modal {
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.modal-enter-from,
+.modal-leave-to {
+  opacity: 0;
+}
+
+.modal-enter-from .modal,
+.modal-leave-to .modal {
+  transform: translateY(100%);
+}
+
+@media (min-width: 768px) {
+  .modal-enter-from .modal,
+  .modal-leave-to .modal {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.view-enter-active,
+.view-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+.view-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.view-leave-to {
+  opacity: 0;
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}

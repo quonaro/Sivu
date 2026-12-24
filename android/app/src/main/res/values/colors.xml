@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches the paper background in src/style.css and index.html. -->
+    <color name="app_background">#F5EFE4</color>
+</resources>

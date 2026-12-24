@@ -1,0 +1,974 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { i18n } from '../i18n'
+import { toStageRect } from '../detection'
+import { expandArea } from '../engine/spine'
+import ScanView from './ScanView.vue'
+
+const mocks = vi.hoisted(() => ({
+  addBook: vi.fn(),
+  updateBook: vi.fn(),
+  detect: vi.fn(),
+  detectSubject: vi.fn(),
+  detectSpine: vi.fn(),
+  openCamera: vi.fn(),
+  waitForLiveFrames: vi.fn(),
+  readImageFile: vi.fn(),
+  downloadCover: vi.fn(),
+  lookupByISBN: vi.fn(),
+  searchBooks: vi.fn(),
+  browseBooks: vi.fn(),
+  toISBN13: vi.fn(),
+  recognizeSpine: vi.fn(),
+  preloadDetector: vi.fn(() => Promise.resolve()),
+  store: {
+    view: 'scan',
+    activeBookId: null as string | null,
+    photoEdit: null as { bookId: string; side: 'front' | 'back' | 'spine' } | null,
+    settings: { lang: 'ru', detectModel: 'balanced', renderQuality: 'high', coverQuality: 'low' },
+  },
+}))
+
+vi.mock('../camera', () => ({
+  openCamera: mocks.openCamera,
+  waitForLiveFrames: mocks.waitForLiveFrames,
+  watchTrackEnd: vi.fn(() => () => {}),
+}))
+vi.mock('../imageFile', () => ({
+  readFileAsDataURL: vi.fn(async () => 'data:image/jpeg;base64,shot'),
+  readImageFile: mocks.readImageFile,
+}))
+vi.mock('../haptics', () => ({ tapFeedback: vi.fn() }))
+vi.mock('../cover', () => ({ downloadCover: mocks.downloadCover }))
+vi.mock('../metadata', () => ({
+  lookupByISBN: mocks.lookupByISBN,
+  searchBooks: mocks.searchBooks,
+  browseBooks: mocks.browseBooks,
+  toISBN13: mocks.toISBN13,
+}))
+vi.mock('../store', () => ({
+  addBook: mocks.addBook,
+  updateBook: mocks.updateBook,
+  store: mocks.store,
+}))
+vi.mock('../engine/detect', () => ({
+  detectBook: mocks.detect,
+  toGray: (data: unknown) => data,
+}))
+vi.mock('../ocr', () => ({
+  detectBook: mocks.detectSubject,
+  detectSpine: mocks.detectSpine,
+  recognizeSpine: mocks.recognizeSpine,
+  preloadDetector: mocks.preloadDetector,
+}))
+
+// Detector output is 96x72 for a 640x480 video: a tall spine-like box.
+const DETECTED = { x: 40, y: 4, w: 12, h: 60 }
+const DETECTED_SHARE = {
+  x: DETECTED.x / 96,
+  y: DETECTED.y / 72,
+  w: DETECTED.w / 96,
+  h: DETECTED.h / 72,
+}
+// The saliency model latching onto a face in the middle of the photo.
+const FACE = { x: 64, y: 70, w: 480, h: 340, score: 255 }
+
+const mounted: VueWrapper[] = []
+let videoWidth: PropertyDescriptor | undefined
+let videoHeight: PropertyDescriptor | undefined
+let srcObject: PropertyDescriptor | undefined
+let decode: PropertyDescriptor | undefined
+let naturalWidth: PropertyDescriptor | undefined
+let naturalHeight: PropertyDescriptor | undefined
+let clientWidth: PropertyDescriptor | undefined
+let clientHeight: PropertyDescriptor | undefined
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.useFakeTimers()
+  mocks.waitForLiveFrames.mockResolvedValue(undefined)
+  mocks.detect.mockReturnValue(DETECTED)
+  mocks.detectSubject.mockResolvedValue(null)
+  mocks.detectSpine.mockResolvedValue(null)
+  mocks.readImageFile.mockResolvedValue('data:image/jpeg;base64,cover')
+  mocks.downloadCover.mockResolvedValue('data:image/jpeg;base64,cached-cover')
+  mocks.lookupByISBN.mockResolvedValue(null)
+  mocks.searchBooks.mockResolvedValue([])
+  mocks.browseBooks.mockResolvedValue([])
+  mocks.toISBN13.mockReturnValue(undefined)
+  mocks.recognizeSpine.mockResolvedValue(null)
+  mocks.store.settings.detectModel = 'balanced'
+  mocks.store.settings.renderQuality = 'high'
+  mocks.store.settings.coverQuality = 'low'
+  mocks.store.view = 'scan'
+  mocks.store.activeBookId = null
+  mocks.store.photoEdit = null
+  mocks.addBook.mockClear()
+  mocks.updateBook.mockClear()
+  const track = {
+    stop: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+  Object.defineProperty(stream, Symbol.toStringTag, { value: 'MediaStream' })
+  mocks.openCamera.mockResolvedValue({ ok: true, stream })
+  srcObject = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'srcObject')
+  Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+    configurable: true,
+    writable: true,
+    value: null,
+  })
+  videoWidth = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'videoWidth')
+  videoHeight = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'videoHeight')
+  Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
+    configurable: true,
+    get: () => 640,
+  })
+  Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', {
+    configurable: true,
+    get: () => 480,
+  })
+  clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 400,
+  })
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get: () => 800,
+  })
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  decode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode')
+  naturalWidth = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth')
+  naturalHeight = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalHeight')
+  Object.defineProperty(HTMLImageElement.prototype, 'decode', {
+    configurable: true,
+    value: () => Promise.resolve(),
+  })
+  Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', {
+    configurable: true,
+    get: () => 640,
+  })
+  Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', {
+    configurable: true,
+    get: () => 480,
+  })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage: vi.fn(),
+    fillRect: vi.fn(),
+    putImageData: vi.fn(),
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({
+      data: new Uint8ClampedArray(w * h * 4),
+      width: w,
+      height: h,
+    }),
+  } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,shot')
+  vi.stubGlobal(
+    'ImageData',
+    class {
+      data: Uint8ClampedArray
+      width: number
+      height: number
+      constructor(data: Uint8ClampedArray, width: number, height: number) {
+        this.data = data
+        this.width = width
+        this.height = height
+      }
+    },
+  )
+})
+
+afterEach(() => {
+  while (mounted.length) mounted.pop()?.unmount()
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  if (videoWidth) Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', videoWidth)
+  if (videoHeight) Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', videoHeight)
+  if (srcObject) Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', srcObject)
+  else Reflect.deleteProperty(HTMLMediaElement.prototype, 'srcObject')
+  for (const [key, saved] of [
+    ['decode', decode],
+    ['naturalWidth', naturalWidth],
+    ['naturalHeight', naturalHeight],
+  ] as const) {
+    if (saved) Object.defineProperty(HTMLImageElement.prototype, key, saved)
+    else Reflect.deleteProperty(HTMLImageElement.prototype, key)
+  }
+  if (clientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientWidth)
+  if (clientHeight) Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeight)
+})
+
+function expectRectClose(
+  actual: { x: number; y: number; w: number; h: number },
+  expected: { x: number; y: number; w: number; h: number },
+) {
+  expect(actual.x).toBeCloseTo(expected.x, 6)
+  expect(actual.y).toBeCloseTo(expected.y, 6)
+  expect(actual.w).toBeCloseTo(expected.w, 6)
+  expect(actual.h).toBeCloseTo(expected.h, 6)
+}
+
+const Book3DStub = {
+  name: 'Book3D',
+  props: [
+    'spine',
+    'cover',
+    'coverBack',
+    'title',
+    'author',
+    'size',
+    'renderQuality',
+    'coverQuality',
+  ],
+  emits: ['pickCover', 'pickSpine'],
+  template: `<div class="book3d-stub" />`,
+}
+
+async function mountScan(): Promise<VueWrapper> {
+  const wrapper = mount(ScanView, {
+    global: { plugins: [i18n], stubs: { Book3D: Book3DStub, teleport: true } },
+    attachTo: document.body,
+  })
+  mounted.push(wrapper)
+  await vi.advanceTimersByTimeAsync(0)
+  await flushPromises()
+  await nextTick()
+  return wrapper
+}
+
+describe('ScanView capture flow', () => {
+  it('highlights the live outline but never takes the shot on its own', async () => {
+    const wrapper = await mountScan()
+    // Enough ticks for the old steady-hits auto capture to fire several times.
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+
+    expect(mocks.detect.mock.calls.length).toBeGreaterThan(4)
+    const frame = wrapper.find('.scan__frame--snap')
+    expect(frame.exists()).toBe(true)
+    expect(wrapper.find('.scan__shutter').exists()).toBe(true)
+    expect(wrapper.find('.crop__stage').exists()).toBe(false)
+
+    // The live rect is a share of the video frame; it must be mapped onto the
+    // stage in video pixels, not treated as pixels (that shrank it to a dot).
+    const expected = toStageRect(
+      {
+        x: DETECTED_SHARE.x * 640,
+        y: DETECTED_SHARE.y * 480,
+        w: DETECTED_SHARE.w * 640,
+        h: DETECTED_SHARE.h * 480,
+      },
+      { width: 640, height: 480 },
+      { width: 400, height: 800 },
+    )
+    if (!expected) throw new Error('expected a stage rect')
+    const style = (frame.element as HTMLElement).style
+    expect(Number.parseFloat(style.left)).toBeCloseTo(expected.x * 100, 3)
+    expect(Number.parseFloat(style.top)).toBeCloseTo(expected.y * 100, 3)
+    expect(Number.parseFloat(style.width)).toBeCloseTo(expected.w * 100, 3)
+    expect(Number.parseFloat(style.height)).toBeCloseTo(expected.h * 100, 3)
+  })
+
+  it('starts the crop on the highlighted frame and scans around it on the shutter', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    expect(mocks.detectSubject).toHaveBeenCalledTimes(1)
+    const area = mocks.detectSubject.mock.calls[0][3]
+    expect(area).toBeDefined()
+    expectRectClose(area, expandArea(DETECTED_SHARE, 0.15))
+    const handle = wrapper.find('.crop__handle')
+    expect(Number.parseFloat((handle.element as HTMLElement).style.left)).toBeCloseTo(
+      DETECTED_SHARE.x * 100,
+      3,
+    )
+  })
+
+  it('keeps the crop on the aimed outline when the model finds another subject', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    mocks.detectSubject.mockResolvedValue(FACE)
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    const handle = wrapper.find('.crop__handle').element as HTMLElement
+    expect(Number.parseFloat(handle.style.left)).toBeCloseTo(DETECTED_SHARE.x * 100, 3)
+    expect(Number.parseFloat(handle.style.top)).toBeCloseTo(DETECTED_SHARE.y * 100, 3)
+  })
+
+  it('opens the crop as a full-screen editor without header or bottom bars', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.scan--crop').exists()).toBe(true)
+    expect(wrapper.find('.crop__close').exists()).toBe(true)
+    expect(wrapper.find('.crop__confirm').exists()).toBe(true)
+    expect(wrapper.find('.scan__head').exists()).toBe(false)
+    expect(wrapper.find('.scan__actions').exists()).toBe(false)
+
+    await wrapper.find('.crop__close').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.crop__stage').exists()).toBe(false)
+  })
+
+  it('preloads the selected detection model while the scan view opens', async () => {
+    mocks.store.settings.detectModel = 'sivu'
+    await mountScan()
+    expect(mocks.preloadDetector).toHaveBeenCalledWith('sivu')
+  })
+
+  it('uses the selected detection profile when refining the crop', async () => {
+    mocks.store.settings.detectModel = 'speed'
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+
+    expect(mocks.detectSubject).not.toHaveBeenCalled()
+    expect(mocks.detectSpine).toHaveBeenCalledTimes(1)
+    expect(mocks.detectSpine.mock.calls[0][4]).toBe('speed')
+  })
+
+  it('moves the crop corners onto a tilted detected quad', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true })),
+    )
+    const tilted = {
+      x: 267,
+      y: 20,
+      w: 83,
+      h: 410,
+      score: 255,
+      quad: [
+        { x: 267, y: 27 },
+        { x: 343, y: 20 },
+        { x: 350, y: 425 },
+        { x: 273, y: 430 },
+      ],
+    }
+    mocks.detectSubject.mockResolvedValue(tilted)
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+
+    const handles = wrapper.findAll('.crop__handle')
+    expect(Number.parseFloat((handles[0].element as HTMLElement).style.left)).toBeCloseTo(
+      (267 / 640) * 100,
+      3,
+    )
+    expect(Number.parseFloat((handles[1].element as HTMLElement).style.top)).toBeCloseTo(
+      (20 / 480) * 100,
+      3,
+    )
+    expect(Number.parseFloat((handles[3].element as HTMLElement).style.left)).toBeCloseTo(
+      (273 / 640) * 100,
+      3,
+    )
+  })
+
+  it('shows the 3D preview after crop, takes front/back cover photos and saves them', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.exists()).toBe(true)
+    expect(book.props('spine')).toBe('data:image/jpeg;base64,shot')
+    expect(book.props('renderQuality')).toBe('high')
+    expect(book.props('coverQuality')).toBe('low')
+
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    const coverInput = wrapper.find('.scan__cover-input[data-source="file"]')
+    const choose = async (side: 'front' | 'back', data: string) => {
+      mocks.detectSubject.mockClear()
+      inputClick.mockClear()
+      book.vm.$emit('pickCover', side)
+      await nextTick()
+      expect(inputClick).not.toHaveBeenCalled()
+      await wrapper.find('.photo-source__option[data-source="file"]').trigger('click')
+      expect(inputClick).toHaveBeenCalled()
+      const file = new File(['photo'], `${side}.jpg`, { type: 'image/jpeg' })
+      Object.defineProperty(coverInput.element, 'files', { configurable: true, value: [file] })
+      await coverInput.trigger('change')
+      await flushPromises()
+      // Replacing a cover runs the photo through the same crop editor as scanning.
+      expect(wrapper.find('.crop__stage').exists()).toBe(true)
+      expect(wrapper.findAll('.crop__handle')).toHaveLength(4)
+      expect(mocks.detectSubject).toHaveBeenCalled()
+      vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce(data)
+      await wrapper.find('.crop__confirm').trigger('click')
+      await flushPromises()
+      await nextTick()
+      expect(wrapper.find('.crop__stage').exists()).toBe(false)
+    }
+
+    await choose('front', 'data:front')
+    expect(book.props('cover')).toBe('data:front')
+    await choose('back', 'data:back')
+    expect(book.props('coverBack')).toBe('data:back')
+
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const save = wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('scan.addToShelf'))
+    expect(save).toBeDefined()
+    await save?.trigger('click')
+    await flushPromises()
+    expect(mocks.addBook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Идиот',
+        spine: 'data:image/jpeg;base64,shot',
+        cover: 'data:front',
+        coverBack: 'data:back',
+      }),
+    )
+  })
+
+  it('keeps the confirm screen and form when the shelf has no room for the book', async () => {
+    mocks.addBook.mockResolvedValueOnce(null)
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const save = wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('scan.addToShelf'))
+    await save?.trigger('click')
+    await flushPromises()
+
+    expect(mocks.addBook).toHaveBeenCalledWith(expect.objectContaining({ title: 'Идиот' }))
+    expect(wrapper.find('.scan__fields').exists()).toBe(true)
+    expect((wrapper.find('.scan__fields input').element as HTMLInputElement).value).toBe('Идиот')
+  })
+
+  it('re-shoots only the spine from the confirm screen and keeps the form and covers', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(wrapper.find('.book-photo-hint').exists()).toBe(true)
+    expect(wrapper.find('.book-photo-btn').exists()).toBe(false)
+    expect(book.props('spine')).toBe('data:image/jpeg;base64,shot')
+
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    const coverInput = wrapper.find('.scan__cover-input[data-source="file"]')
+    book.vm.$emit('pickCover', 'front')
+    await nextTick()
+    expect(inputClick).not.toHaveBeenCalled()
+    await wrapper.find('.photo-source__option[data-source="file"]').trigger('click')
+    expect(inputClick).toHaveBeenCalled()
+    Object.defineProperty(coverInput.element, 'files', {
+      configurable: true,
+      value: [new File(['photo'], 'front.jpg', { type: 'image/jpeg' })],
+    })
+    await coverInput.trigger('change')
+    await flushPromises()
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce('data:front')
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    expect(book.props('cover')).toBe('data:front')
+
+    book.vm.$emit('pickSpine')
+    await nextTick()
+    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.scan__shutter').exists()).toBe(true)
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce('data:new-spine')
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('spine')).toBe('data:new-spine')
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('cover')).toBe('data:front')
+    expect((wrapper.find('.scan__fields input').element as HTMLInputElement).value).toBe('Идиот')
+    // The book already has a title, so the spine swap does not re-run OCR.
+    expect(mocks.recognizeSpine).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the old spine when re-shooting it is cancelled', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    // Cancel from the capture step.
+    wrapper.findComponent({ name: 'Book3D' }).vm.$emit('pickSpine')
+    await nextTick()
+    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('.scan__close').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('spine')).toBe(
+      'data:image/jpeg;base64,shot',
+    )
+    expect(wrapper.find('.scan__fields').exists()).toBe(true)
+
+    // Cancel from the crop step.
+    wrapper.findComponent({ name: 'Book3D' }).vm.$emit('pickSpine')
+    await nextTick()
+    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__close').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('spine')).toBe(
+      'data:image/jpeg;base64,shot',
+    )
+    expect(wrapper.find('.scan__fields').exists()).toBe(true)
+  })
+
+  it('re-shoots the spine from a file when chosen in the photo source picker', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    const fileInput = wrapper.findAll('input[type="file"]')[0]
+    if (!fileInput) throw new Error('Expected the photo file input')
+    wrapper.findComponent({ name: 'Book3D' }).vm.$emit('pickSpine')
+    await nextTick()
+    expect(inputClick).not.toHaveBeenCalled()
+    await wrapper.find('.photo-source__option[data-source="file"]').trigger('click')
+    expect(inputClick).toHaveBeenCalled()
+
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [new File(['photo'], 'spine.jpg', { type: 'image/jpeg' })],
+    })
+    await fileInput.trigger('change')
+    await flushPromises()
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce('data:file-spine')
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('spine')).toBe('data:file-spine')
+    expect((wrapper.find('.scan__fields input').element as HTMLInputElement).value).toBe('Идиот')
+  })
+
+  it('re-shoots a cover with the in-app scanner instead of the system camera app', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+    book.vm.$emit('pickCover', 'front')
+    await nextTick()
+    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
+    expect(inputClick).not.toHaveBeenCalled()
+    await flushPromises()
+
+    expect(wrapper.find('.scan__shutter').exists()).toBe(true)
+    expect(wrapper.find('.scan__hint').text()).toContain(i18n.global.t('scan.hintCover'))
+    expect(wrapper.find('.scan__side--right').exists()).toBe(false)
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce('data:cover-scan')
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('cover')).toBe('data:cover-scan')
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('spine')).toBe(
+      'data:image/jpeg;base64,shot',
+    )
+    expect((wrapper.find('.scan__fields input').element as HTMLInputElement).value).toBe('Идиот')
+  })
+
+  it('updates an existing book photo through the scanner and reopens its sheet', async () => {
+    mocks.store.photoEdit = { bookId: 'book-1', side: 'front' }
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    expect(wrapper.find('.scan__shutter').exists()).toBe(true)
+    expect(wrapper.find('.scan__hint').text()).toContain(i18n.global.t('scan.hintCover'))
+    expect(wrapper.find('.scan__side--right').exists()).toBe(false)
+
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce('data:new-cover')
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+
+    expect(mocks.updateBook).toHaveBeenCalledWith('book-1', { cover: 'data:new-cover' })
+    expect(mocks.store.photoEdit).toBeNull()
+    expect(mocks.store.view).toBe('library')
+    expect(mocks.store.activeBookId).toBe('book-1')
+  })
+
+  it('returns to the book sheet unchanged when the photo scanner is closed', async () => {
+    mocks.store.photoEdit = { bookId: 'book-1', side: 'spine' }
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    expect(wrapper.find('.scan__hint').text()).toContain(i18n.global.t('scan.hint'))
+    await wrapper.find('.scan__close').trigger('click')
+    await flushPromises()
+
+    expect(mocks.updateBook).not.toHaveBeenCalled()
+    expect(mocks.store.photoEdit).toBeNull()
+    expect(mocks.store.view).toBe('library')
+    expect(mocks.store.activeBookId).toBe('book-1')
+  })
+
+  it('opens the full search from confirm and applies the picked metadata', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    const remote = 'https://covers.openlibrary.org/b/id/42-L.jpg'
+    mocks.toISBN13.mockReturnValue('9780140449136')
+    mocks.lookupByISBN.mockResolvedValue({
+      title: 'Идиот',
+      author: 'Фёдор Достоевский',
+      cover: remote,
+    })
+    const find = wrapper.findAll('button').find((b) => b.text() === i18n.global.t('scan.findBook'))
+    await find?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.scan__search').exists()).toBe(true)
+
+    await wrapper.find('.scan__search-input').setValue('9780140449136')
+    await wrapper.find('.scan__search-form').trigger('submit')
+    await flushPromises()
+    expect(mocks.lookupByISBN).toHaveBeenCalledWith('9780140449136')
+
+    await wrapper.find('.scan__result').trigger('click')
+    await flushPromises()
+    expect(mocks.downloadCover).toHaveBeenCalledWith(remote)
+    expect(wrapper.find('.scan__fields').exists()).toBe(true)
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('spine')).toBe('data:image/jpeg;base64,shot')
+    expect(book.props('cover')).toBe('data:image/jpeg;base64,cached-cover')
+
+    const save = wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('scan.addToShelf'))
+    await save?.trigger('click')
+    await flushPromises()
+    expect(mocks.addBook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Идиот',
+        author: 'Фёдор Достоевский',
+        cover: 'data:image/jpeg;base64,cached-cover',
+      }),
+    )
+  })
+
+  it('returns to the confirm screen when search is cancelled there', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+    await wrapper.find('.scan__fields input').setValue('Идиот')
+    const cameraCalls = mocks.openCamera.mock.calls.length
+
+    const find = wrapper.findAll('button').find((b) => b.text() === i18n.global.t('scan.findBook'))
+    await find?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.scan__search').exists()).toBe(true)
+
+    await wrapper.find('.scan__search .round-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.scan__search').exists()).toBe(false)
+    expect(wrapper.find('.scan__fields').exists()).toBe(true)
+    expect((wrapper.find('.scan__fields input').element as HTMLInputElement).value).toBe('Идиот')
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('spine')).toBe(
+      'data:image/jpeg;base64,shot',
+    )
+    expect(mocks.openCamera).toHaveBeenCalledTimes(cameraCalls)
+  })
+
+  it('recognizes the spine title, looks up a cover online and uses the photo aspect', async () => {
+    mocks.recognizeSpine.mockResolvedValue({
+      title: 'Идиот',
+      author: 'Фёдор Достоевский',
+      text: 'Фёдор Достоевский Идиот',
+      confidence: 0.95,
+    })
+    const remote = 'https://covers.openlibrary.org/b/id/77-L.jpg'
+    mocks.searchBooks.mockResolvedValue([
+      { title: 'Идиот', author: 'Фёдор Достоевский', cover: remote, source: 'openlibrary' },
+    ])
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(mocks.recognizeSpine).toHaveBeenCalledTimes(1)
+    expect(mocks.searchBooks).toHaveBeenCalledWith('Фёдор Достоевский Идиот')
+    expect(mocks.downloadCover).toHaveBeenCalledWith(remote)
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('cover')).toBe('data:image/jpeg;base64,cached-cover')
+    // The aimed live outline is 12/96 x 60/72 of a 640x480 photo = 80 x 400 px;
+    // its aspect sets the physical thickness instead of the 36 mm default, and
+    // quadSize must not multiply the aspect by the photo shape a second time.
+    const size = book.props('size') as { width: number; height: number; thickness: number }
+    expect(size).toBeDefined()
+    expect(size.thickness).toBe(Math.round(200 * (80 / 400)))
+    const fields = wrapper.findAll('.scan__fields input')
+    expect((fields[0].element as HTMLInputElement).value).toBe('Идиот')
+    expect((fields[1].element as HTMLInputElement).value).toBe('Фёдор Достоевский')
+
+    const save = wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('scan.addToShelf'))
+    await save?.trigger('click')
+    await flushPromises()
+    expect(mocks.addBook).toHaveBeenCalledWith(expect.objectContaining({ size }))
+  })
+
+  it('keeps the normalized photo and fills recognized text when nothing is found online', async () => {
+    mocks.recognizeSpine.mockResolvedValue({
+      title: 'Лучшая версия себя',
+      author: 'Маршалл Голдсмит',
+      text: 'Маршалл Голдсмит Лучшая версия себя',
+      confidence: 0.9,
+    })
+    mocks.searchBooks.mockResolvedValue([])
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(mocks.downloadCover).not.toHaveBeenCalled()
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('cover')).toBeUndefined()
+    expect(book.props('spine')).toBe('data:image/jpeg;base64,shot')
+    expect(wrapper.find('.scan__message').text()).toBe(i18n.global.t('scan.notFoundPhoto'))
+    const fields = wrapper.findAll('.scan__fields input')
+    expect((fields[0].element as HTMLInputElement).value).toBe('Лучшая версия себя')
+    expect((fields[1].element as HTMLInputElement).value).toBe('Маршалл Голдсмит')
+  })
+
+  it('shows a manual-entry hint when the title cannot be recognized', async () => {
+    mocks.recognizeSpine.mockResolvedValue(null)
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    await wrapper.find('.scan__shutter').trigger('click')
+    await flushPromises()
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(mocks.searchBooks).not.toHaveBeenCalled()
+    expect(wrapper.find('.scan__message').text()).toBe(i18n.global.t('scan.recognizeFailed'))
+  })
+})
+
+describe('ScanView external search', () => {
+  it('shows a starter list as soon as the search screen opens', async () => {
+    mocks.browseBooks.mockResolvedValue([
+      {
+        title: 'Атомные привычки',
+        author: 'Джеймс Клир',
+        cover: 'https://covers.openlibrary.org/b/id/12539702-L.jpg',
+        source: 'openlibrary',
+      },
+    ])
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    await wrapper.find('.scan__side--right').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.scan__browse-title').text()).toBe(i18n.global.t('scan.browseTitle'))
+    expect(wrapper.find('.scan__result').text()).toContain('Атомные привычки')
+    expect(mocks.searchBooks).not.toHaveBeenCalled()
+  })
+
+  it('finds a book by title from capture, picks a result and adds it without a spine', async () => {
+    const remote = 'https://covers.openlibrary.org/b/id/88-L.jpg'
+    mocks.searchBooks.mockResolvedValue([
+      {
+        title: 'Идиот',
+        author: 'Фёдор Достоевский',
+        pages: 640,
+        cover: remote,
+        source: 'openlibrary',
+      },
+    ])
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    const find = wrapper.find('.scan__side--right')
+    expect(find.text()).toBe(i18n.global.t('scan.find'))
+    await find.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.scan__search').exists()).toBe(true)
+    expect(wrapper.find('.scan__shutter').exists()).toBe(false)
+
+    await wrapper.find('.scan__search-input').setValue('Идиот')
+    await wrapper.find('.scan__search-form').trigger('submit')
+    await flushPromises()
+
+    expect(mocks.searchBooks).toHaveBeenCalledWith('Идиот')
+    const result = wrapper.find('.scan__result')
+    expect(result.text()).toContain('Идиот')
+    expect(result.text()).toContain(i18n.global.t('scan.sources.openlibrary'))
+
+    await result.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.scan__fields').exists()).toBe(true)
+    const fields = wrapper.findAll('.scan__fields input')
+    expect((fields[0].element as HTMLInputElement).value).toBe('Идиот')
+    expect((fields[1].element as HTMLInputElement).value).toBe('Фёдор Достоевский')
+    const book = wrapper.findComponent({ name: 'Book3D' })
+    expect(book.props('spine')).toBeUndefined()
+    expect(book.props('cover')).toBe('data:image/jpeg;base64,cached-cover')
+    expect(mocks.downloadCover).toHaveBeenCalledWith(remote)
+
+    const save = wrapper
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('scan.addToShelf'))
+    await save?.trigger('click')
+    await flushPromises()
+    expect(mocks.addBook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Идиот',
+        author: 'Фёдор Достоевский',
+        cover: 'data:image/jpeg;base64,cached-cover',
+      }),
+    )
+    expect(mocks.addBook.mock.calls[0][0].spine).toBeUndefined()
+    // 640 pages drive the thickness instead of the default 36 mm.
+    expect(mocks.addBook.mock.calls[0][0].size).toEqual({
+      width: 132,
+      height: 200,
+      thickness: Math.round(2 + 640 * 0.055),
+    })
+  })
+
+  it('looks up an ISBN through the catalog lookup and shows an empty-result hint', async () => {
+    mocks.toISBN13.mockReturnValueOnce('9780140449136')
+    mocks.lookupByISBN.mockResolvedValueOnce({
+      title: 'Преступление и наказание',
+      author: 'Фёдор Достоевский',
+      source: 'archive',
+    })
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    await wrapper.find('.scan__side--right').trigger('click')
+    await wrapper.find('.scan__search-input').setValue('978-0-14-044913-6')
+    await wrapper.find('.scan__search-form').trigger('submit')
+    await flushPromises()
+
+    expect(mocks.lookupByISBN).toHaveBeenCalledWith('978-0-14-044913-6')
+    expect(mocks.searchBooks).not.toHaveBeenCalled()
+    expect(wrapper.find('.scan__result').text()).toContain('Преступление и наказание')
+
+    await wrapper.find('.scan__search-input').setValue('Несуществующая книга')
+    await wrapper.find('.scan__search-form').trigger('submit')
+    await flushPromises()
+    expect(mocks.searchBooks).toHaveBeenCalledWith('Несуществующая книга')
+    expect(wrapper.find('.scan__message').text()).toBe(i18n.global.t('scan.notFound'))
+  })
+
+  it('returns to the camera when the search is cancelled', async () => {
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+    const before = mocks.openCamera.mock.calls.length
+
+    await wrapper.find('.scan__side--right').trigger('click')
+    await flushPromises()
+    await wrapper.find('.scan__search .round-btn').trigger('click')
+    await vi.advanceTimersByTimeAsync(0)
+    await flushPromises()
+
+    expect(wrapper.find('.scan__search').exists()).toBe(false)
+    expect(wrapper.find('.scan__shutter').exists()).toBe(true)
+    expect(mocks.openCamera).toHaveBeenCalledTimes(before + 1)
+  })
+})

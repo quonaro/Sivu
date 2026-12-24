@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sivu</string>
+    <string name="title_activity_main">Sivu</string>
+    <string name="package_name">com.quonaro.sivu</string>
+    <string name="custom_url_scheme">com.quonaro.sivu</string>
+</resources>
