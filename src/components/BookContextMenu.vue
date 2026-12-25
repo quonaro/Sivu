@@ -90,8 +90,7 @@ function onDelete() {
           :title="t('book.open')"
           @click="openBook"
         >
-          <img v-if="book.spine || book.cover" :src="book.spine || book.cover" alt="" />
-          <img v-else :src="coverFor(book.id)" alt="" />
+          <img :src="book.cover || coverFor(book.id)" alt="" />
         </button>
         <div class="sheet__meta">
           <h2 class="context-menu__title">{{ book.title }}</h2>

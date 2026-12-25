@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { coverFor } from '../art'
 import { i18n } from '../i18n'
 import type { RowStore } from '../persistence'
-import { addBook, initStore, resetStoreForTests, setProgress, store } from '../store'
+import { addBook, initStore, resetStoreForTests, setProgress, store, updateBook } from '../store'
 import BookContextMenu from './BookContextMenu.vue'
 
 class MemoryRowStore implements RowStore {
@@ -90,6 +91,20 @@ describe('BookContextMenu', () => {
     expect(statuses[0].classList.contains('active')).toBe(true)
     expect(statuses[0].getAttribute('aria-pressed')).toBe('true')
     expect(menuItem('Удалить книгу').classList.contains('context-menu__item--danger')).toBe(true)
+  })
+
+  it('prefers the cover over the spine in the preview thumbnail', async () => {
+    await updateBook(store.books[0].id, { cover: '/scan/cover.webp', spine: '/scan/spine.webp' })
+    await mountMenu()
+    const img = document.body.querySelector('.sheet__preview img')
+    expect(img?.getAttribute('src')).toBe('/scan/cover.webp')
+  })
+
+  it('shows the generated cover instead of cropping the spine when there is no cover', async () => {
+    await updateBook(store.books[0].id, { spine: '/scan/spine.webp' })
+    await mountMenu()
+    const img = document.body.querySelector('.sheet__preview img')
+    expect(img?.getAttribute('src')).toBe(coverFor(store.books[0].id))
   })
 
   it('fills the progress bar from the reading progress', async () => {
