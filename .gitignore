@@ -30,6 +30,9 @@ training/real_raw/
 training/pseudo/
 training/seed/
 training/textures/
+training/covers/
+training/restore_data/
+training/restore_runs/
 training/*.log
 training/*.pt
 runs/
