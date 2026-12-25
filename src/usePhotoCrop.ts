@@ -3,6 +3,7 @@ import { REFINE_MARGIN, fitsAim } from './detection'
 import type { Rect } from './engine/detect'
 import { enhanceImage } from './engine/enhance'
 import { expandArea } from './engine/spine'
+import { decodeImage } from './imageFile'
 import { detectForCrop } from './scanCropDetect'
 import type { DetectModel } from './types'
 import type { Region } from './engine/spine'
@@ -218,12 +219,10 @@ export function usePhotoCrop(
   async function cropPhoto(photo: string): Promise<CroppedPhoto | null> {
     if (!cropValid.value) return null
     cancelTween()
-    const img = new Image()
-    img.src = photo
-    await img.decode().catch(() => undefined)
+    const img = await decodeImage(photo)
+    if (!img) return null
     const width = img.naturalWidth
     const height = img.naturalHeight
-    if (!width || !height) return null
     const source = document.createElement('canvas')
     source.width = width
     source.height = height

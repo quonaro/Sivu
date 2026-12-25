@@ -84,6 +84,23 @@ let gpuSupport: Promise<boolean> | null = null
 let sivuWarm: Promise<void> | null = null
 let saliencyWarm: Promise<void> | null = null
 
+// onnxruntime-web keeps one WASM module/stack per page: parallel
+// `InferenceSession.create` calls hit initWasm's "multiple calls" guard, and
+// overlapping `run` calls interleave the shared stack. Both show up on cold
+// start (e.g. opening a gallery photo while preloadDetector is still warming),
+// so creation and inference are serialized.
+let sessionCreate: Promise<void> = Promise.resolve()
+let inferenceRun: Promise<void> = Promise.resolve()
+
+function runExclusive<T>(task: () => Promise<T>): Promise<T> {
+  const result = inferenceRun.then(task)
+  inferenceRun = result.then(
+    () => undefined,
+    () => undefined,
+  )
+  return result
+}
+
 interface GpuNavigator extends Navigator {
   gpu?: { requestAdapter(): Promise<unknown> }
 }
@@ -122,7 +139,16 @@ function configureOrt() {
  * stay on WASM: WebGPU recompiles a shader per new shape, which stalls on every
  * line length.
  */
-async function createSession(url: string, useWebGpu = false): Promise<ort.InferenceSession> {
+function createSession(url: string, useWebGpu = false): Promise<ort.InferenceSession> {
+  const result = sessionCreate.then(() => createSessionNow(url, useWebGpu))
+  sessionCreate = result.then(
+    () => undefined,
+    () => undefined,
+  )
+  return result
+}
+
+async function createSessionNow(url: string, useWebGpu: boolean): Promise<ort.InferenceSession> {
   configureOrt()
   if (useWebGpu && (await webGpuAvailable())) {
     try {
@@ -142,13 +168,23 @@ async function createSession(url: string, useWebGpu = false): Promise<ort.Infere
 
 /** Loads the text detector once: wasm and model are cached after that. */
 function detector(): Promise<ort.InferenceSession> {
-  if (!session) session = createSession(MODEL_URL)
+  if (!session) {
+    session = createSession(MODEL_URL)
+    session.catch(() => {
+      session = null
+    })
+  }
   return session
 }
 
 /** Loads the saliency model once: wasm/gpu and model are cached after that. */
 function saliency(): Promise<ort.InferenceSession> {
-  if (!saliencySession) saliencySession = createSession(SALIENCY_URL, true)
+  if (!saliencySession) {
+    saliencySession = createSession(SALIENCY_URL, true)
+    saliencySession.catch(() => {
+      saliencySession = null
+    })
+  }
   return saliencySession
 }
 
@@ -185,13 +221,15 @@ export function preloadDetector(model: DetectModel): Promise<void> {
     if (!sivuWarm) {
       sivuWarm = sivu()
         .then((ready) =>
-          ready.run({
-            [ready.inputNames[0]]: new ort.Tensor(
-              'float32',
-              new Float32Array(3 * SIVU_SIZE * SIVU_SIZE),
-              [1, 3, SIVU_SIZE, SIVU_SIZE],
-            ),
-          }),
+          runExclusive(() =>
+            ready.run({
+              [ready.inputNames[0]]: new ort.Tensor(
+                'float32',
+                new Float32Array(3 * SIVU_SIZE * SIVU_SIZE),
+                [1, 3, SIVU_SIZE, SIVU_SIZE],
+              ),
+            }),
+          ),
         )
         .then(() => undefined)
         .catch(() => {
@@ -203,13 +241,15 @@ export function preloadDetector(model: DetectModel): Promise<void> {
   if (!saliencyWarm) {
     saliencyWarm = saliency()
       .then((ready) =>
-        ready.run({
-          [ready.inputNames[0]]: new ort.Tensor(
-            'float32',
-            new Float32Array(3 * SALIENCY_SIZE * SALIENCY_SIZE),
-            [1, 3, SALIENCY_SIZE, SALIENCY_SIZE],
-          ),
-        }),
+        runExclusive(() =>
+          ready.run({
+            [ready.inputNames[0]]: new ort.Tensor(
+              'float32',
+              new Float32Array(3 * SALIENCY_SIZE * SALIENCY_SIZE),
+              [1, 3, SALIENCY_SIZE, SALIENCY_SIZE],
+            ),
+          }),
+        ),
       )
       .then(() => undefined)
       .catch(() => {
@@ -337,7 +377,7 @@ async function analyze(
   }
   const tensor = new ort.Tensor('float32', input, [1, 3, ph, pw])
   const ortSession = await detector()
-  const outputs = await ortSession.run({ [ortSession.inputNames[0]]: tensor })
+  const outputs = await runExclusive(() => ortSession.run({ [ortSession.inputNames[0]]: tensor }))
   const map = outputs[ortSession.outputNames[0]].data as Float32Array
   const prob = new Uint8Array(plane)
   for (let i = 0; i < plane; i++) {
@@ -437,14 +477,16 @@ export async function detectBook(
     for (let c = 0; c < 3; c++) input[c * plane + i] = (data[i * 4 + c] / 255 - MEAN[c]) / STD[c]
   }
   const ortSession = await saliency()
-  const outputs = await ortSession.run({
-    [ortSession.inputNames[0]]: new ort.Tensor('float32', input, [
-      1,
-      3,
-      SALIENCY_SIZE,
-      SALIENCY_SIZE,
-    ]),
-  })
+  const outputs = await runExclusive(() =>
+    ortSession.run({
+      [ortSession.inputNames[0]]: new ort.Tensor('float32', input, [
+        1,
+        3,
+        SALIENCY_SIZE,
+        SALIENCY_SIZE,
+      ]),
+    }),
+  )
   const sal = outputs[ortSession.outputNames[0]].data as Float32Array
   // U2Netp ends in a sigmoid: keep the raw probability. Min-max stretching
   // used to turn the faint sigmoid tail into a full mask when no subject was
@@ -522,9 +564,11 @@ export async function detectSivuBook(
     input[2 * plane + i] = (data[p] - rMean) / rStd
   }
   const ortSession = await sivu()
-  const outputs = await ortSession.run({
-    [ortSession.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, SIVU_SIZE, SIVU_SIZE]),
-  })
+  const outputs = await runExclusive(() =>
+    ortSession.run({
+      [ortSession.inputNames[0]]: new ort.Tensor('float32', input, [1, 3, SIVU_SIZE, SIVU_SIZE]),
+    }),
+  )
   const out = outputs[ortSession.outputNames[0]]
   const detections = decodeRtmdet(out.data as Float32Array, out.dims as number[], {
     confThreshold: 0.25,
@@ -661,7 +705,7 @@ async function recognizeCrop(
 ): Promise<CtcResult> {
   const tensor = recInput(crop, rotate180)
   if (!tensor) return { text: '', confidence: 0 }
-  const outputs = await session.run({ [session.inputNames[0]]: tensor })
+  const outputs = await runExclusive(() => session.run({ [session.inputNames[0]]: tensor }))
   const output = outputs[session.outputNames[0]]
   const dims = output.dims as number[]
   if (dims.length !== 3) return { text: '', confidence: 0 }

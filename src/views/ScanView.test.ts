@@ -43,6 +43,11 @@ vi.mock('../camera', () => ({
 vi.mock('../imageFile', () => ({
   readFileAsDataURL: vi.fn(async () => 'data:image/jpeg;base64,shot'),
   readImageFile: mocks.readImageFile,
+  decodeImage: vi.fn(async () => {
+    const img = new Image()
+    img.src = 'data:image/jpeg;base64,shot'
+    return img
+  }),
 }))
 vi.mock('../haptics', () => ({ tapFeedback: vi.fn() }))
 vi.mock('../cover', () => ({ downloadCover: mocks.downloadCover }))
@@ -421,18 +426,22 @@ describe('ScanView capture flow', () => {
     expect(book.props('coverQuality')).toBe('low')
 
     const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
-    const coverInput = wrapper.find('.scan__cover-input[data-source="file"]')
+    const preview = () => wrapper.findComponent({ name: 'Book3D' })
     const choose = async (side: 'front' | 'back', data: string) => {
       mocks.detectSubject.mockClear()
       inputClick.mockClear()
-      book.vm.$emit('pickCover', side)
+      preview().vm.$emit('pickCover', side)
       await nextTick()
+      await flushPromises()
       expect(inputClick).not.toHaveBeenCalled()
-      await wrapper.find('.photo-source__option[data-source="file"]').trigger('click')
+      expect(wrapper.find('.photo-source').exists()).toBe(false)
+      expect(wrapper.find('.scan__shutter').exists()).toBe(true)
+      await wrapper.find('.scan__side').trigger('click')
       expect(inputClick).toHaveBeenCalled()
       const file = new File(['photo'], `${side}.jpg`, { type: 'image/jpeg' })
-      Object.defineProperty(coverInput.element, 'files', { configurable: true, value: [file] })
-      await coverInput.trigger('change')
+      const fileInput = wrapper.find('input[type="file"]')
+      Object.defineProperty(fileInput.element, 'files', { configurable: true, value: [file] })
+      await fileInput.trigger('change')
       await flushPromises()
       // Replacing a cover runs the photo through the same crop editor as scanning.
       expect(wrapper.find('.crop__stage').exists()).toBe(true)
@@ -446,9 +455,9 @@ describe('ScanView capture flow', () => {
     }
 
     await choose('front', 'data:front')
-    expect(book.props('cover')).toBe('data:front')
+    expect(preview().props('cover')).toBe('data:front')
     await choose('back', 'data:back')
-    expect(book.props('coverBack')).toBe('data:back')
+    expect(preview().props('coverBack')).toBe('data:back')
 
     await wrapper.find('.scan__fields input').setValue('Идиот')
     const save = wrapper
@@ -679,28 +688,27 @@ describe('ScanView capture flow', () => {
     expect(book.props('spine')).toBe('data:image/jpeg;base64,shot')
 
     await wrapper.find('.scan__fields input').setValue('Идиот')
-    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
-    const coverInput = wrapper.find('.scan__cover-input[data-source="file"]')
     book.vm.$emit('pickCover', 'front')
     await nextTick()
-    expect(inputClick).not.toHaveBeenCalled()
-    await wrapper.find('.photo-source__option[data-source="file"]').trigger('click')
-    expect(inputClick).toHaveBeenCalled()
-    Object.defineProperty(coverInput.element, 'files', {
+    await flushPromises()
+    expect(wrapper.find('.photo-source').exists()).toBe(false)
+    expect(wrapper.find('.scan__shutter').exists()).toBe(true)
+    await wrapper.find('.scan__side').trigger('click')
+    const fileInput = wrapper.find('input[type="file"]')
+    Object.defineProperty(fileInput.element, 'files', {
       configurable: true,
       value: [new File(['photo'], 'front.jpg', { type: 'image/jpeg' })],
     })
-    await coverInput.trigger('change')
+    await fileInput.trigger('change')
     await flushPromises()
     expect(wrapper.find('.crop__stage').exists()).toBe(true)
     vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce('data:front')
     await wrapper.find('.crop__confirm').trigger('click')
     await flushPromises()
-    expect(book.props('cover')).toBe('data:front')
+    expect(wrapper.findComponent({ name: 'Book3D' }).props('cover')).toBe('data:front')
 
-    book.vm.$emit('pickSpine')
+    wrapper.findComponent({ name: 'Book3D' }).vm.$emit('pickSpine')
     await nextTick()
-    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('.scan__shutter').exists()).toBe(true)
 
@@ -731,7 +739,6 @@ describe('ScanView capture flow', () => {
     // Cancel from the capture step.
     wrapper.findComponent({ name: 'Book3D' }).vm.$emit('pickSpine')
     await nextTick()
-    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
     await flushPromises()
     await wrapper.find('.scan__close').trigger('click')
     await flushPromises()
@@ -743,7 +750,6 @@ describe('ScanView capture flow', () => {
     // Cancel from the crop step.
     wrapper.findComponent({ name: 'Book3D' }).vm.$emit('pickSpine')
     await nextTick()
-    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
     await flushPromises()
     await wrapper.find('.scan__shutter').trigger('click')
     await flushPromises()
@@ -755,7 +761,7 @@ describe('ScanView capture flow', () => {
     expect(wrapper.find('.scan__fields').exists()).toBe(true)
   })
 
-  it('re-shoots the spine from a file when chosen in the photo source picker', async () => {
+  it('re-shoots the spine from the scanner gallery', async () => {
     const wrapper = await mountScan()
     await vi.advanceTimersByTimeAsync(750)
     await flushPromises()
@@ -771,8 +777,10 @@ describe('ScanView capture flow', () => {
     if (!fileInput) throw new Error('Expected the photo file input')
     wrapper.findComponent({ name: 'Book3D' }).vm.$emit('pickSpine')
     await nextTick()
+    await flushPromises()
     expect(inputClick).not.toHaveBeenCalled()
-    await wrapper.find('.photo-source__option[data-source="file"]').trigger('click')
+    expect(wrapper.find('.photo-source').exists()).toBe(false)
+    await wrapper.find('.scan__side').trigger('click')
     expect(inputClick).toHaveBeenCalled()
 
     Object.defineProperty(fileInput.element, 'files', {
@@ -806,9 +814,9 @@ describe('ScanView capture flow', () => {
     const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
     book.vm.$emit('pickCover', 'front')
     await nextTick()
-    await wrapper.find('.photo-source__option[data-source="camera"]').trigger('click')
-    expect(inputClick).not.toHaveBeenCalled()
     await flushPromises()
+    expect(inputClick).not.toHaveBeenCalled()
+    expect(wrapper.find('.photo-source').exists()).toBe(false)
 
     expect(wrapper.find('.scan__shutter').exists()).toBe(true)
     expect(wrapper.find('.scan__hint').text()).toContain(i18n.global.t('scan.hintCover'))
@@ -847,6 +855,31 @@ describe('ScanView capture flow', () => {
     await flushPromises()
 
     expect(mocks.updateBook).toHaveBeenCalledWith('book-1', { cover: 'data:new-cover' })
+    expect(mocks.store.photoEdit).toBeNull()
+    expect(mocks.store.view).toBe('library')
+    expect(mocks.store.activeBookId).toBe('book-1')
+  })
+
+  it('updates an existing book photo from the scanner gallery and reopens its sheet', async () => {
+    mocks.store.photoEdit = { bookId: 'book-1', side: 'back' }
+    const wrapper = await mountScan()
+    await vi.advanceTimersByTimeAsync(750)
+    await flushPromises()
+
+    const fileInput = wrapper.find('input[type="file"]')
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [new File(['photo'], 'back.jpg', { type: 'image/jpeg' })],
+    })
+    await wrapper.find('.scan__side').trigger('click')
+    await fileInput.trigger('change')
+    await flushPromises()
+    expect(wrapper.find('.crop__stage').exists()).toBe(true)
+    vi.mocked(HTMLCanvasElement.prototype.toDataURL).mockReturnValueOnce('data:new-back')
+    await wrapper.find('.crop__confirm').trigger('click')
+    await flushPromises()
+
+    expect(mocks.updateBook).toHaveBeenCalledWith('book-1', { coverBack: 'data:new-back' })
     expect(mocks.store.photoEdit).toBeNull()
     expect(mocks.store.view).toBe('library')
     expect(mocks.store.activeBookId).toBe('book-1')

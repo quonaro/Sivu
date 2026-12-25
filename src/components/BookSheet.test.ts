@@ -1,25 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '../i18n'
-
-const mocks = vi.hoisted(() => ({
-  readFileAsDataURL: vi.fn(async () => 'data:raw-photo'),
-  detectForPhoto: vi.fn(
-    async () =>
-      null as null | {
-        x: number
-        y: number
-        w: number
-        h: number
-        score: number
-      },
-  ),
-}))
-vi.mock('../imageFile', () => ({
-  readFileAsDataURL: mocks.readFileAsDataURL,
-  readImageFile: vi.fn(async () => 'data:unused'),
-}))
-vi.mock('../scanCropDetect', () => ({ detectForPhoto: mocks.detectForPhoto }))
 import type { RowStore } from '../persistence'
 import {
   addBook,
@@ -283,116 +264,42 @@ describe('BookSheet size sliders', () => {
   })
 })
 
-describe('BookSheet spine photo', () => {
-  let restoreImage: (() => void) | null = null
-
-  beforeEach(() => {
-    mocks.detectForPhoto.mockReset()
-    mocks.detectForPhoto.mockResolvedValue(null)
-    mocks.readFileAsDataURL.mockReset()
-    mocks.readFileAsDataURL.mockResolvedValue('data:raw-photo')
-    const decode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode')
-    const naturalWidth = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth')
-    const naturalHeight = Object.getOwnPropertyDescriptor(
-      HTMLImageElement.prototype,
-      'naturalHeight',
-    )
-    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
-      configurable: true,
-      value: () => Promise.resolve(),
-    })
-    Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', {
-      configurable: true,
-      get: () => 640,
-    })
-    Object.defineProperty(HTMLImageElement.prototype, 'naturalHeight', {
-      configurable: true,
-      get: () => 480,
-    })
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: vi.fn(),
-      putImageData: vi.fn(),
-      getImageData: (_x: number, _y: number, w: number, h: number) => ({
-        data: new Uint8ClampedArray(w * h * 4),
-        width: w,
-        height: h,
-      }),
-    } as unknown as CanvasRenderingContext2D)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:cropped')
-    vi.stubGlobal(
-      'ImageData',
-      class {
-        data: Uint8ClampedArray
-        width: number
-        height: number
-        constructor(data: Uint8ClampedArray, width: number, height: number) {
-          this.data = data
-          this.width = width
-          this.height = height
-        }
-      },
-    )
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn(() => ({ matches: true })),
-    )
-    restoreImage = () => {
-      for (const [key, saved] of [
-        ['decode', decode],
-        ['naturalWidth', naturalWidth],
-        ['naturalHeight', naturalHeight],
-      ] as const) {
-        if (saved) Object.defineProperty(HTMLImageElement.prototype, key, saved)
-        else Reflect.deleteProperty(HTMLImageElement.prototype, key)
-      }
-    }
-  })
-
-  afterEach(() => {
-    restoreImage?.()
-    restoreImage = null
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-  })
-
-  async function openCrop(side: 'spine' | 'front' | 'back') {
+describe('BookSheet photo taps', () => {
+  it('opens the scanner directly for the tapped face or spine without a source picker', async () => {
     const book = await addOrThrow({ title: 'Книга', spine: 'data:old-spine' })
     store.activeBookId = book.id
-    store.settings.detectModel = 'quality'
     shell = mount(BookSheet, {
       global: { plugins: [i18n] },
       attachTo: document.body,
     })
     await flushPromises()
 
+    expect(document.body.querySelector('.scan__cover-input')).toBeNull()
     const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
-    const face = document.body.querySelector<HTMLButtonElement>(`[data-face="${side}"]`)
-    if (!face) throw new Error(`Expected the UV ${side} button`)
-    face.click()
-    await flushPromises()
-    // Tapping the face asks for a source first and clicks no input yet.
-    expect(inputClick).not.toHaveBeenCalled()
-    const fileOption = document.body.querySelector<HTMLButtonElement>(
-      '.photo-source__option[data-source="file"]',
-    )
-    if (!fileOption) throw new Error('Expected the file source option')
-    fileOption.click()
-    expect(inputClick).toHaveBeenCalled()
+    const cases: Array<['front' | 'back' | 'spine', 'front' | 'back' | 'spine']> = [
+      ['front', 'front'],
+      ['back', 'back'],
+      ['spine', 'spine'],
+    ]
+    for (const [faceName, side] of cases) {
+      store.view = 'library'
+      store.activeBookId = book.id
+      await flushPromises()
+      const face = document.body.querySelector<HTMLButtonElement>(`[data-face="${faceName}"]`)
+      if (!face) throw new Error(`Expected the UV ${faceName} button`)
+      face.click()
+      await flushPromises()
+      expect(inputClick).not.toHaveBeenCalled()
+      expect(document.body.querySelector('.photo-source')).toBeNull()
+      expect(store.photoEdit).toEqual({ bookId: book.id, side })
+      expect(store.view).toBe('scan')
+      expect(store.activeBookId).toBeNull()
+    }
+    vi.restoreAllMocks()
+  })
 
-    const fileInput = document.body.querySelector<HTMLInputElement>(
-      '.scan__cover-input[data-source="file"]',
-    )
-    if (!fileInput) throw new Error('Expected the photo input')
-    Object.defineProperty(fileInput, 'files', {
-      configurable: true,
-      value: [new File(['photo'], `${side}.jpg`, { type: 'image/jpeg' })],
-    })
-    fileInput.dispatchEvent(new Event('change'))
-    await flushPromises()
-  }
-
-  it('offers the scanner or a file instead of opening the system camera app', async () => {
-    const book = await addOrThrow({ title: 'Книга', spine: 'data:old-spine' })
+  it('opens the scanner directly from a 3D preview tap', async () => {
+    const book = await addOrThrow({ title: 'Книга' })
     store.activeBookId = book.id
     shell = mount(BookSheet, {
       global: { plugins: [i18n] },
@@ -400,200 +307,11 @@ describe('BookSheet spine photo', () => {
     })
     await flushPromises()
 
-    expect(document.body.querySelector('.scan__cover-input[data-source="camera"]')).toBeNull()
-    expect(document.body.querySelector('.scan__cover-input[capture]')).toBeNull()
-    const fileInput = document.body.querySelector<HTMLInputElement>(
-      '.scan__cover-input[data-source="file"]',
-    )
-    if (!fileInput) throw new Error('Expected the file photo input')
-    expect(fileInput.hasAttribute('capture')).toBe(false)
-
-    let clicked: HTMLInputElement | null = null
-    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (
-      this: HTMLInputElement,
-    ) {
-      clicked = this
-    })
-
-    document.body.querySelector<HTMLButtonElement>('[data-face="front"]')?.click()
+    shell.findComponent({ name: 'Book3D' }).vm.$emit('pickCover', 'front')
     await flushPromises()
-    expect(clicked).toBeNull()
-    const picker = document.body.querySelector('.photo-source')
-    expect(picker?.textContent).toContain(i18n.global.t('photoSource.camera'))
-    expect(picker?.textContent).toContain(i18n.global.t('photoSource.file'))
-
-    // Closing the picker drops the pending side instead of silently opening a camera.
-    const backdrops = document.body.querySelectorAll<HTMLElement>('.modal-backdrop')
-    backdrops[backdrops.length - 1]?.click()
-    await flushPromises()
-    expect(clicked).toBeNull()
-    expect(document.body.querySelector('.photo-source')).toBeNull()
-
-    document.body.querySelector<HTMLButtonElement>('[data-face="back"]')?.click()
-    await flushPromises()
-    document.body
-      .querySelector<HTMLButtonElement>('.photo-source__option[data-source="file"]')
-      ?.click()
-    expect(clicked).toBe(fileInput)
-
-    // "Сканер" opens the in-app scanner for this book photo, not an input.
-    clicked = null
-    store.view = 'library'
-    document.body.querySelector<HTMLButtonElement>('[data-face="back"]')?.click()
-    await flushPromises()
-    document.body
-      .querySelector<HTMLButtonElement>('.photo-source__option[data-source="camera"]')
-      ?.click()
-    await flushPromises()
-    expect(clicked).toBeNull()
-    expect(store.photoEdit).toEqual({ bookId: book.id, side: 'back' })
+    expect(store.photoEdit).toEqual({ bookId: book.id, side: 'front' })
     expect(store.view).toBe('scan')
     expect(store.activeBookId).toBeNull()
-  })
-
-  it('replaces the spine photo through the ONNX crop editor and shows the hint', async () => {
-    mocks.detectForPhoto.mockResolvedValue({ x: 160, y: 48, w: 320, h: 384, score: 255 })
-    const book = await addOrThrow({ title: 'Книга', spine: 'data:old-spine' })
-    store.activeBookId = book.id
-    store.settings.detectModel = 'quality'
-    shell = mount(BookSheet, {
-      global: { plugins: [i18n] },
-      attachTo: document.body,
-    })
-    await flushPromises()
-
-    expect(document.body.querySelectorAll('.modal-backdrop')).toHaveLength(1)
-    expect(document.body.querySelector('.book3d__tab--active')?.textContent?.trim()).toBe('UV')
-    expect(document.body.querySelector('.book3d__uv')).not.toBeNull()
-    expect(document.body.querySelector('.book-photo-hint')?.textContent?.trim()).toBe(
-      i18n.global.t('scan.photoHint'),
-    )
-    expect(document.body.querySelector('.book-photo-btn')).toBeNull()
-    expect(document.body.querySelector('.crop__stage')).toBeNull()
-
-    const inputClick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
-    const fileInput = document.body.querySelector<HTMLInputElement>(
-      '.scan__cover-input[data-source="file"]',
-    )
-    if (!fileInput) throw new Error('Expected the photo input')
-    const spineFace = document.body.querySelector<HTMLButtonElement>('[data-face="spine"]')
-    if (!spineFace) throw new Error('Expected the UV spine button')
-    spineFace.click()
-    await flushPromises()
-    expect(inputClick).not.toHaveBeenCalled()
-    expect(document.body.querySelector('.photo-source')).not.toBeNull()
-    document.body
-      .querySelector<HTMLButtonElement>('.photo-source__option[data-source="file"]')
-      ?.click()
-    expect(inputClick).toHaveBeenCalled()
-    Object.defineProperty(fileInput, 'files', {
-      configurable: true,
-      value: [new File(['photo'], 'spine.jpg', { type: 'image/jpeg' })],
-    })
-    fileInput.dispatchEvent(new Event('change'))
-    await flushPromises()
-
-    expect(mocks.readFileAsDataURL).toHaveBeenCalled()
-    expect(mocks.detectForPhoto).toHaveBeenCalledWith(
-      'quality',
-      expect.anything(),
-      640,
-      480,
-      undefined,
-    )
-    expect(document.body.querySelector('.crop__stage')).not.toBeNull()
-    expect(document.body.querySelectorAll('.crop__handle')).toHaveLength(4)
-    // The detected quad moves the top-left handle to (160/640, 48/480).
-    const handle = document.body.querySelector<HTMLElement>('.crop__handle')
-    expect(Number.parseFloat(handle?.style.left ?? '')).toBeCloseTo(25, 3)
-    expect(Number.parseFloat(handle?.style.top ?? '')).toBeCloseTo(10, 3)
-
-    // Still the old photo until the crop is confirmed.
-    expect(store.books[0].spine).toBe('data:old-spine')
-    document.body.querySelector<HTMLButtonElement>('.crop__confirm')?.click()
-    await flushPromises()
-
-    expect(store.books[0].spine).toBe('data:cropped')
-    expect(document.body.querySelector('.crop__stage')).toBeNull()
-  })
-
-  it('replaces front and back covers through the crop editor', async () => {
-    await openCrop('front')
-    expect(document.body.querySelector('.crop__stage')).not.toBeNull()
-    document.body.querySelector<HTMLButtonElement>('.crop__confirm')?.click()
-    await flushPromises()
-    expect(store.books[0].cover).toBe('data:cropped')
-    expect(store.books[0].spine).toBe('data:old-spine')
-
-    document.body.querySelector<HTMLButtonElement>('[data-face="back"]')?.click()
-    await flushPromises()
-    document.body
-      .querySelector<HTMLButtonElement>('.photo-source__option[data-source="file"]')
-      ?.click()
-    const fileInput = document.body.querySelector<HTMLInputElement>(
-      '.scan__cover-input[data-source="file"]',
-    )
-    if (!fileInput) throw new Error('Expected the photo input')
-    Object.defineProperty(fileInput, 'files', {
-      configurable: true,
-      value: [new File(['photo'], 'back.jpg', { type: 'image/jpeg' })],
-    })
-    fileInput.dispatchEvent(new Event('change'))
-    await flushPromises()
-    expect(document.body.querySelector('.crop__stage')).not.toBeNull()
-    document.body.querySelector<HTMLButtonElement>('.crop__confirm')?.click()
-    await flushPromises()
-    expect(store.books[0].coverBack).toBe('data:cropped')
-    expect(store.books[0].cover).toBe('data:cropped')
-  })
-
-  it('keeps the old photo when the crop is cancelled', async () => {
-    await openCrop('spine')
-    expect(document.body.querySelector('.crop__stage')).not.toBeNull()
-    document.body.querySelector<HTMLButtonElement>('.crop__close')?.click()
-    await flushPromises()
-    expect(document.body.querySelector('.crop__stage')).toBeNull()
-    expect(store.books[0].spine).toBe('data:old-spine')
-  })
-
-  it('lets manual corner drags win over a late detection result', async () => {
-    let resolveDetect: (value: {
-      x: number
-      y: number
-      w: number
-      h: number
-      score: number
-    }) => void = () => {}
-    mocks.detectForPhoto.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveDetect = resolve
-        }),
-    )
-    await openCrop('spine')
-    const stage = document.body.querySelector<HTMLElement>('.crop__stage')
-    const handle = document.body.querySelector<HTMLElement>('.crop__handle')
-    if (!stage || !handle) throw new Error('Expected crop stage and handle')
-    stage.getBoundingClientRect = () =>
-      ({ width: 640, height: 500, left: 0, top: 0 }) as unknown as DOMRect
-
-    // Full photo starts at 5% x 4%; drag the top-left handle to 20% x 15%.
-    handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 32, clientY: 20 }))
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 128, clientY: 75 }))
-    window.dispatchEvent(new MouseEvent('pointerup'))
-    await flushPromises()
-    expect(Number.parseFloat(handle.style.left)).toBeCloseTo(20, 3)
-    expect(Number.parseFloat(handle.style.top)).toBeCloseTo(15, 3)
-
-    resolveDetect({ x: 160, y: 48, w: 320, h: 384, score: 255 })
-    await flushPromises()
-    // The late model result must not pull the manually placed corner back.
-    expect(Number.parseFloat(handle.style.left)).toBeCloseTo(20, 3)
-    expect(Number.parseFloat(handle.style.top)).toBeCloseTo(15, 3)
-
-    document.body.querySelector<HTMLButtonElement>('.crop__confirm')?.click()
-    await flushPromises()
-    expect(store.books[0].spine).toBe('data:cropped')
   })
 })
 

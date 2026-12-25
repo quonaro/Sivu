@@ -8,7 +8,7 @@ import { openCamera, waitForLiveFrames, watchTrackEnd, type CameraErrorReason } 
 import { tapFeedback } from '../haptics'
 import { detectBook, type Rect, toGray } from '../engine/detect'
 import { RectTracker, toStageRect } from '../detection'
-import { readFileAsDataURL } from '../imageFile'
+import { decodeImage, readFileAsDataURL } from '../imageFile'
 import { detectForPhoto } from '../scanCropDetect'
 import { useScanLookup } from '../useScanLookup'
 import { preloadDetector } from '../ocr'
@@ -17,8 +17,6 @@ import type { PhotoSide } from '../types'
 import { quadBounds, type Quad } from '../warp'
 import AppIcon from '../components/AppIcon.vue'
 import Book3D from '../components/Book3D.vue'
-import PhotoCropDialog from '../components/PhotoCropDialog.vue'
-import PhotoSourcePicker from '../components/PhotoSourcePicker.vue'
 import ScanCaptureControls from '../components/ScanCaptureControls.vue'
 import ScanConfirmPanel from '../components/ScanConfirmPanel.vue'
 import ScanCropStage from '../components/ScanCropStage.vue'
@@ -46,10 +44,6 @@ const videoReady = ref(false)
 
 const photo = ref('')
 const cropped = ref('')
-const coverFileInput = ref<HTMLInputElement | null>(null)
-const coverSourceOpen = ref(false)
-const pendingPhotoTarget = ref<'front' | 'back' | 'spine' | null>(null)
-const pendingCoverSide = ref<'front' | 'back' | null>(null)
 // True while the user is re-shooting the spine from the confirm screen; the
 // form, covers and old spine stay intact until the new crop is confirmed.
 const editingSpine = ref(false)
@@ -111,7 +105,6 @@ const {
   cropPhoto,
   onHandleDown,
 } = usePhotoCrop(() => store.settings.detectModel, AIM_QUAD, detectForPhoto)
-const editingCover = ref<{ side: 'front' | 'back'; photo: string } | null>(null)
 
 function sideQuad(side: PhotoSide): Quad {
   return side === 'spine' ? AIM_QUAD : COVER_AIM_QUAD
@@ -219,15 +212,6 @@ function refreshSystemBars() {
 }
 
 watch([step, searchOpen, appliedThemeMode], refreshSystemBars, { immediate: true })
-// A photo crop dialog opened from confirm forces its own dark bars; once it
-// closes, put the scanner's bars back.
-watch(
-  editingCover,
-  (value) => {
-    if (!value) refreshSystemBars()
-  },
-  { flush: 'post' },
-)
 
 // --- live frame ------------------------------------------------------------
 
@@ -373,15 +357,13 @@ function pickFound(meta: Parameters<typeof pick>[0]) {
 
 async function aimCrop(side: PhotoSide) {
   resetCrop(sideQuad(side))
-  const img = new Image()
-  img.src = photo.value
-  await img.decode().catch(() => undefined)
+  const img = await decodeImage(photo.value)
   // The user may have switched sides or left the crop while it decoded.
   if (step.value !== 'crop' || activeSide.value !== side) return
-  const rect = img.naturalWidth ? analyze(img, img.naturalWidth, img.naturalHeight) : null
+  if (!img) return
+  const rect = analyze(img, img.naturalWidth, img.naturalHeight)
   if (rect) setCrop(rect)
-  if (img.naturalWidth)
-    void refineCrop(img, img.naturalWidth, img.naturalHeight, quadBounds(corners))
+  void refineCrop(img, img.naturalWidth, img.naturalHeight, quadBounds(corners))
 }
 
 async function onFile(event: Event) {
@@ -461,57 +443,22 @@ function retake() {
 
 // --- confirm ---------------------------------------------------------------
 
+// Tapping a face/spine on the preview opens the live in-app scanner directly;
+// the gallery option lives in the scanner controls.
 function changeSpine() {
   tapFeedback()
-  pendingPhotoTarget.value = 'spine'
-  coverSourceOpen.value = true
+  editingSpine.value = true
+  photo.value = ''
+  step.value = 'capture'
+  void startCamera()
 }
 
 function pickCover(side: 'front' | 'back') {
   tapFeedback()
-  pendingPhotoTarget.value = side
-  coverSourceOpen.value = true
-}
-
-function closePhotoSource() {
-  coverSourceOpen.value = false
-  pendingPhotoTarget.value = null
-}
-
-// Ask between the live in-app scanner and an existing file. Only the file
-// input stays hidden; the scanner runs in this view so it never hands off to
-// the system camera app.
-function choosePhotoSource(source: 'camera' | 'file') {
-  const target = pendingPhotoTarget.value
-  coverSourceOpen.value = false
-  pendingPhotoTarget.value = null
-  if (!target) return
-  if (target === 'spine') {
-    if (source === 'file') {
-      cancelAuto()
-      abortCrop()
-      editingSpine.value = true
-      photo.value = ''
-      fileInput.value?.click()
-      return
-    }
-    editingSpine.value = true
-    photo.value = ''
-    step.value = 'capture'
-    void startCamera()
-    return
-  }
-  pendingCoverSide.value = target
-  if (source === 'camera') {
-    // Live scanner inside the confirm flow, not the system camera app.
-    pendingCoverSide.value = null
-    editingCoverScan.value = target
-    photo.value = ''
-    step.value = 'capture'
-    void startCamera()
-    return
-  }
-  coverFileInput.value?.click()
+  editingCoverScan.value = side
+  photo.value = ''
+  step.value = 'capture'
+  void startCamera()
 }
 
 function cancelCoverScan() {
@@ -548,40 +495,13 @@ function onFileCancel() {
   if (step.value === 'confirm') editingSpine.value = false
 }
 
-async function onCoverFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  const side = pendingCoverSide.value
-  input.value = ''
-  pendingCoverSide.value = null
-  if (!file || !side) return
-  const src = await readFileAsDataURL(file)
-  if (!src) return
-  editingCover.value = { side, photo: src }
-}
-
-function closeCoverCrop() {
-  editingCover.value = null
-}
-
-function onCoverCropped(src: string) {
-  const pending = editingCover.value
-  if (!pending) return
-  editingCover.value = null
-  setCoverPhoto(pending.side, src)
-}
-
 async function save() {
   await saveBook(cropped.value)
-  pendingCoverSide.value = null
 }
 
 function findAnother() {
   reset()
   scanSide.value = 'spine'
-  pendingCoverSide.value = null
-  coverSourceOpen.value = false
-  pendingPhotoTarget.value = null
   retake()
 }
 
@@ -591,13 +511,9 @@ function close() {
   abortCrop()
   editingSpine.value = false
   editingCoverScan.value = null
-  editingCover.value = null
   photo.value = ''
   reset()
   scanSide.value = 'spine'
-  pendingCoverSide.value = null
-  coverSourceOpen.value = false
-  pendingPhotoTarget.value = null
   store.photoEdit = null
   searchOpen.value = false
   store.view = 'library'
@@ -617,16 +533,6 @@ function close() {
       hidden
       @change="onFile"
       @cancel="onFileCancel"
-    />
-    <input
-      ref="coverFileInput"
-      class="scan__cover-input"
-      data-source="file"
-      type="file"
-      accept="image/*"
-      hidden
-      @change="onCoverFile"
-      @cancel="pendingCoverSide = null"
     />
 
     <!-- capture -->
@@ -736,17 +642,5 @@ function close() {
 
     <!-- Search sits above both the live capture and the confirm sheet. -->
     <ScanSearchPanel :open="searchOpen" @close="cancelSearch" @pick="pickFound" />
-
-    <PhotoSourcePicker
-      :open="coverSourceOpen"
-      @close="closePhotoSource"
-      @pick="choosePhotoSource"
-    />
-    <PhotoCropDialog
-      :open="!!editingCover"
-      :photo="editingCover?.photo ?? ''"
-      @close="closeCoverCrop"
-      @confirm="onCoverCropped"
-    />
   </div>
 </template>

@@ -23,6 +23,28 @@ export function readFileAsDataURL(file: Blob): Promise<string> {
 }
 
 /**
+ * Loads an image from a data URL and waits until its dimensions are known.
+ * `decode()` can reject (or resolve before the bitmap is ready) on a cold
+ * WebView; falling back to the load/error events keeps gallery photos from
+ * skipping detection because `naturalWidth` was still 0.
+ */
+export async function decodeImage(src: string): Promise<HTMLImageElement | null> {
+  const img = new Image()
+  img.src = src
+  if (typeof img.decode === 'function') await img.decode().catch(() => undefined)
+  if (!img.naturalWidth || !img.naturalHeight) {
+    if (!img.complete) {
+      await new Promise<void>((resolve) => {
+        const done = () => resolve()
+        img.addEventListener('load', done, { once: true })
+        img.addEventListener('error', done, { once: true })
+      })
+    }
+  }
+  return img.naturalWidth && img.naturalHeight ? img : null
+}
+
+/**
  * Reads an image file and downscales it before storing the data URL in SQLite:
  * cover photos are kept as compact rows instead of multi-megabyte originals.
  */

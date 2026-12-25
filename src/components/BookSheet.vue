@@ -7,7 +7,6 @@ import {
   resolveBookSize,
   sizeWithThicknessFromPages,
 } from '../bookSize'
-import { readFileAsDataURL } from '../imageFile'
 import { resolveCoverTexture } from '../material'
 import { isCustomPageColor, resolvePageColor } from '../pageColor'
 import {
@@ -29,8 +28,6 @@ import BookPageColorPicker from './BookPageColorPicker.vue'
 import BookPhotoHint from './BookPhotoHint.vue'
 import CabinetPicker from './CabinetPicker.vue'
 import Modal from './Modal.vue'
-import PhotoCropDialog from './PhotoCropDialog.vue'
-import PhotoSourcePicker from './PhotoSourcePicker.vue'
 import SegmentedControl from './SegmentedControl.vue'
 
 const { t } = useI18n()
@@ -40,15 +37,6 @@ const confirmDelete = ref(false)
 const materialOpen = ref(false)
 const pageColorOpen = ref(false)
 const cabinetOpen = ref(false)
-const photoFileInput = ref<HTMLInputElement | null>(null)
-// Tapping a face/spine first asks whether to open the app scanner or pick an
-// existing file; never falls back to a `capture` input that opens the system
-// camera app directly.
-const photoSourceOpen = ref(false)
-const pendingCoverSide = ref<CoverSide | 'spine' | null>(null)
-// A picked cover/spine photo opens the same ONNX crop editor as scanning
-// (with draggable corners) before it replaces the book's photo.
-const editingPhoto = ref<{ bookId: string; side: CoverSide | 'spine'; photo: string } | null>(null)
 const storedSize = computed(() => resolveBookSize(activeBook.value?.size))
 // Slider drags update the preview immediately; the row is saved on release.
 const sizeDraft = reactive<Partial<BookSize>>({})
@@ -99,9 +87,6 @@ watch(
     materialOpen.value = false
     pageColorOpen.value = false
     cabinetOpen.value = false
-    photoSourceOpen.value = false
-    pendingCoverSide.value = null
-    editingPhoto.value = null
     clearSizeDraft()
   },
 )
@@ -164,61 +149,22 @@ function onSize(field: keyof BookSize, event: Event) {
   void updateBook(activeBook.value.id, { size: next })
 }
 
+// Tapping a face/spine opens the app scanner directly for this book photo;
+// the gallery option lives inside the scanner.
+function openPhotoScanner(side: CoverSide | 'spine') {
+  const book = activeBook.value
+  if (!book) return
+  store.photoEdit = { bookId: book.id, side }
+  store.activeBookId = null
+  store.view = 'scan'
+}
+
 function pickCover(side: CoverSide) {
-  pendingCoverSide.value = side
-  photoSourceOpen.value = true
+  openPhotoScanner(side)
 }
 
 function pickSpine() {
-  pendingCoverSide.value = 'spine'
-  photoSourceOpen.value = true
-}
-
-function closePhotoSource() {
-  photoSourceOpen.value = false
-  pendingCoverSide.value = null
-}
-
-function choosePhotoSource(source: 'camera' | 'file') {
-  photoSourceOpen.value = false
-  const side = pendingCoverSide.value
-  const book = activeBook.value
-  if (!side || !book) return
-  if (source === 'camera') {
-    pendingCoverSide.value = null
-    // Use the same live scanner as adding a book, then reopen this sheet.
-    store.photoEdit = { bookId: book.id, side }
-    store.activeBookId = null
-    store.view = 'scan'
-    return
-  }
-  photoFileInput.value?.click()
-}
-
-async function onCoverFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  const side = pendingCoverSide.value
-  const book = activeBook.value
-  input.value = ''
-  pendingCoverSide.value = null
-  if (!file || !side || !book) return
-  const photo = await readFileAsDataURL(file)
-  if (!photo) return
-  editingPhoto.value = { bookId: book.id, side, photo }
-}
-
-function closePhotoCrop() {
-  editingPhoto.value = null
-}
-
-async function onPhotoCropped(dataUrl: string) {
-  const edit = editingPhoto.value
-  if (!edit) return
-  editingPhoto.value = null
-  if (edit.side === 'front') await updateBook(edit.bookId, { cover: dataUrl })
-  else if (edit.side === 'back') await updateBook(edit.bookId, { coverBack: dataUrl })
-  else await updateBook(edit.bookId, { spine: dataUrl })
+  openPhotoScanner('spine')
 }
 
 async function deleteBook() {
@@ -371,15 +317,6 @@ async function deleteBook() {
       >
         {{ confirmDelete ? t('book.deleteConfirm') : t('book.delete') }}
       </button>
-      <input
-        ref="photoFileInput"
-        class="scan__cover-input"
-        data-source="file"
-        type="file"
-        accept="image/*"
-        hidden
-        @change="onCoverFile"
-      />
     </template>
   </Modal>
   <BookMaterialPicker :open="materialOpen" :book="activeBook ?? null" @close="materialOpen = false" />
@@ -389,11 +326,4 @@ async function deleteBook() {
     @close="pageColorOpen = false"
   />
   <CabinetPicker :open="cabinetOpen" :book="activeBook ?? null" @close="cabinetOpen = false" />
-  <PhotoSourcePicker :open="photoSourceOpen" @close="closePhotoSource" @pick="choosePhotoSource" />
-  <PhotoCropDialog
-    :open="!!editingPhoto"
-    :photo="editingPhoto?.photo ?? ''"
-    @close="closePhotoCrop"
-    @confirm="onPhotoCropped"
-  />
 </template>

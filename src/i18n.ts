@@ -9,13 +9,6 @@ const messages = {
       profile: 'Профиль',
       profileUpdate: 'Профиль — доступно обновление',
     },
-    photoSource: {
-      title: 'Откуда взять фото?',
-      camera: 'Сканер',
-      cameraHint: 'Открыть экран сканера',
-      file: 'Файл',
-      fileHint: 'Выбрать из галереи или файлов',
-    },
     shelf: {
       books: 'книга в шкафу | книги в шкафу | книг в шкафу',
       full: 'Полка заполнена — выберите другую полку или уберите книгу',
@@ -276,13 +269,6 @@ const messages = {
       stats: 'Stats',
       profile: 'Profile',
       profileUpdate: 'Profile — update available',
-    },
-    photoSource: {
-      title: 'Where should the photo come from?',
-      camera: 'Scanner',
-      cameraHint: 'Open the scanner screen',
-      file: 'File',
-      fileHint: 'Pick from gallery or files',
     },
     shelf: {
       books: 'book in the cabinet | books in the cabinet',
