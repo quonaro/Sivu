@@ -204,12 +204,10 @@ WebGPU: rec-модели с динамической шириной остают
   обучения C в `training/covers/` (+ `attribution.json`), с фильтром размера
   (≥240×320, портрет). Запуск:
   `training/.venv/bin/python training/fetch_covers.py --count 4500 --scan 7500`.
-  Лог: `training/fetch_covers.log` (gitignored). **На момент паузы скрипт ещё
-  работал в фоне, скачанных файлов `training/covers/*.jpg` ещё не было** —
-  при возврате проверить `tail training/fetch_covers.log` и
-  `ls training/covers | wc -l`; при необходимости перезапустить (скрипт
-  докачивает пропущенное). Search API иногда отдаёт 503 — скрипт пропускает
-  запрос и идёт дальше; возможно, стоит добавить ретраи/паузу.
+  Лог: `training/fetch_covers.log` (gitignored). **Загрузка завершилась
+  успешно:** `attribution.json` содержит 4500 обложек, в `training/covers/`
+  лежит 6544 JPEG (~260 МБ, часть файлов скачана сверх лимита из-за
+  in-flight задач; лишние можно не использовать или удалить).
 - `.gitignore`: добавлены `training/covers/`, `training/restore_data/`,
   `training/restore_runs/`.
 - Эксперименты B (v1/v2) делались во временных файлах `/tmp/enh/` — в
