@@ -1,14 +1,16 @@
 // Dedicated worker for the cover-restoration model. Running ONNX Runtime in
-// its own worker keeps the heavy inference off the UI thread and gives the
-// model its own WASM stack, so it never interleaves with the OCR sessions on
-// the main thread.
+// its own worker keeps the inference off the UI thread and gives the model
+// its own WASM stack, so it never interleaves with the OCR sessions on the
+// main thread. The model predicts a restored downscaled cover (64x96); the
+// main thread turns the difference into a smooth residual for the full-res
+// crop.
 
 import * as ort from 'onnxruntime-web/webgpu'
 import { allowWebGpu } from './webgpu'
 
 const MODEL_URL = '/models/sivu-cover-restore.onnx'
-export const RESTORE_WIDTH = 384
-export const RESTORE_HEIGHT = 576
+export const RESTORE_WIDTH = 64
+export const RESTORE_HEIGHT = 96
 
 interface RunRequest {
   id: number

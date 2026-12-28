@@ -112,30 +112,37 @@ training/.venv-mmrotate/bin/python training/train_rtmdet_r.py
 
 Модель для экрана подтверждения: чистит блики/выцветание, выравнивает
 освещение, цвет, шум и размытие у сфотографированных обложек. Архитектура —
-маленький NAFNet (MIT, megvii-research/NAFNet) на ~0.46M параметров, вход
-384×576, выход — остаточная поправка. Веса наши, обучены с нуля на синтетике.
+маленький NAFNet (MIT, megvii-research/NAFNet) на ~0.46M параметров. Модель
+работает с уменьшенной копией 64×96 и предсказывает гладкую поправку, которую
+приложение билинейно растягивает и добавляет к полноразмерному кропу, так что
+блики/свет/цвет исправляются, а мелкий текст остаётся резким. Вход модели —
+кроп после классической нормализации (`enhance.ts`), цель — чистая обложка.
 
 ```sh
 # 1) чистые обложки Open Library (локально, в git не попадают)
 training/.venv/bin/python training/fetch_covers.py --count 4500 --scan 7500
 
 # 2) пары clean/degraded: свет, тени, белые блики-круги, выцветание, каст,
-#    дефокус/смаз, шум, JPEG
+#    дефокус/смаз, шум, JPEG (полное разрешение 384x576)
 training/.venv/bin/python training/restore_dataset.py --count 4500 --val 300
 
-# 3) обучение (CUDA, если доступна, иначе CPU; кроп 192x288 → full 384x576)
-training/.venv/bin/python training/train_restore.py \
-  --width 8 --middle 2 --crop-w 192 --crop-h 288 \
-  --steps 4000 --full-steps 150 --val-every 500
+# 3) 64x96-пары для модели: degraded прогоняется через классическую
+#    нормализацию (как в приложении) и уменьшается
+training/.venv/bin/python training/restore_lowres.py
 
-# 4) экспорт и проверка паритета PyTorch ↔ ONNX
+# 4) обучение (CUDA, если доступна, иначе CPU; 12k шагов ~20 мин на CPU)
+training/.venv/bin/python training/train_restore.py \
+  --width 8 --middle 2 --steps 12000 --batch 8 --val-every 1000
+
+# 5) экспорт и проверка паритета PyTorch ↔ ONNX
 training/.venv/bin/python training/export_restore_onnx.py \
   --checkpoint training/restore_runs/best.pt \
   --out public/models/sivu-cover-restore.onnx
 ```
 
 - `training/restore_arch.py` — NAFNet-tiny (MIT); `training/restore_runs/`,
-  `training/covers/`, `training/restore_data/` — gitignored.
+  `training/covers/`, `training/restore_data/`, `training/restore_data_low/` —
+  gitignored.
 - Инференс в приложении: `src/restore.ts` + `src/restoreWorker.ts`
   (onnxruntime-web WebGPU→WASM, фиксированный вход 384×576); при любой
   ошибке возвращается `null` и остаётся классическая нормализация

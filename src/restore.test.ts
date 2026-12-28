@@ -6,10 +6,19 @@ const helpers = vi.hoisted(() => ({
 
 vi.mock('./imageFile', () => ({
   decodeImage: helpers.decodeImage,
+  fitWithin: (width: number, height: number, maxSide: number) => {
+    const longest = Math.max(width, height)
+    if (!longest || longest <= maxSide) return { width, height }
+    const scale = maxSide / longest
+    return {
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
+    }
+  },
 }))
 
-const W = 384
-const H = 576
+const W = 64
+const H = 96
 
 class MockWorker {
   static instances: MockWorker[] = []
@@ -49,6 +58,8 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     drawImage: vi.fn(),
     putImageData: vi.fn(),
+    imageSmoothingEnabled: true,
+    imageSmoothingQuality: 'high',
     getImageData: (_x: number, _y: number, w: number, h: number) => ({
       data: new Uint8ClampedArray(w * h * 4),
       width: w,
@@ -94,18 +105,36 @@ describe('cover restoration', () => {
     expect(packed[2 * plane]).toBeCloseTo(0.2, 5)
   })
 
-  it('unpacks model output back to clamped opaque RGBA', async () => {
-    const { unpackRestoreOutput, RESTORE_HEIGHT, RESTORE_WIDTH } = await import('./restore')
+  it('builds a residual and applies it smoothly to full-resolution pixels', async () => {
+    const { applyResidual, restoreResidual, RESTORE_HEIGHT, RESTORE_WIDTH } = await import(
+      './restore'
+    )
     const plane = RESTORE_WIDTH * RESTORE_HEIGHT
-    const data = new Float32Array(3 * plane)
-    data[0] = 0.5
-    data[plane] = -0.2
-    data[2 * plane] = 1.4
-    const rgba = unpackRestoreOutput(data)
-    expect(rgba[0]).toBe(128)
-    expect(rgba[1]).toBe(0)
-    expect(rgba[2]).toBe(255)
-    expect(rgba[3]).toBe(255)
+    const input = new Float32Array(plane * 3)
+    input.fill(0.4)
+    const output = new Float32Array(plane * 3)
+    output.fill(0.4)
+    output[0] = 0.6
+    output[1] = Number.NaN
+    const residual = restoreResidual(output, input)
+    expect(residual[0]).toBeCloseTo(0.2, 5)
+    expect(residual[1]).toBe(0)
+
+    // Uniform grey full-res image; residual only on the first channel thins out
+    // away from the first low-res pixel.
+    const width = 256
+    const height = 384
+    const rgba = new Uint8ClampedArray(width * height * 4)
+    rgba.fill(100)
+    for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255
+    const out = applyResidual(rgba, width, height, residual)
+    expect(out[0]).toBeGreaterThan(100)
+    expect(out[1]).toBe(100)
+    expect(out[3]).toBe(255)
+    // At the far corner the positive residual has faded out.
+    const far = (width * height - 1) * 4
+    expect(out[far]).toBeGreaterThanOrEqual(100)
+    expect(out[far] - 100).toBeLessThan(out[0] - 100)
   })
 
   it('returns the restored data URL from the worker', async () => {

@@ -1,17 +1,22 @@
 // Cover restoration with the tiny NAFNet model on ONNX Runtime Web (WebGPU
-// with WASM fallback), isolated in a dedicated worker. The network restores
-// scanned front/back covers: faded print, specular blobs ("the faded circle"),
-// uneven light, colour cast, blur and noise. Everything stays on-device; any
-// failure (no worker, model offline, timeout) returns null and the caller keeps
-// the classic normalised photo.
+// with WASM fallback), isolated in a dedicated worker.
+//
+// The model works on a 64x96 downscale of the classic-normalised crop and
+// predicts the restored low-resolution cover; the difference is treated as a
+// smooth correction (glare, faded print, lighting, colour cast) and added to
+// the full-resolution pixels, so text and fine detail stay sharp. Everything
+// stays on-device; any failure (no worker, model offline, timeout) returns
+// null and the caller keeps the classic-normalised photo.
 
-import { decodeImage } from './imageFile'
+import { decodeImage, fitWithin } from './imageFile'
 
-/** Fixed model input size (portrait ~2:3 cover, multiple of 16). */
-export const RESTORE_WIDTH = 384
-export const RESTORE_HEIGHT = 576
+/** Fixed model input size: a 2:3 cover downscaled to 64x96. */
+export const RESTORE_WIDTH = 64
+export const RESTORE_HEIGHT = 96
 const TIMEOUT_MS = 20000
 const MODEL_URL = '/models/sivu-cover-restore.onnx'
+/** Longest side of the restored cover stored in the book row. */
+const MAX_SIDE = 1280
 
 interface Pending {
   resolve: (output: Float32Array) => void
@@ -86,8 +91,9 @@ function request(input?: Float32Array): Promise<Float32Array> {
     }, TIMEOUT_MS)
     pending.set(id, { resolve, reject, timer })
     const message: RestoreRequest = input ? { id, type: 'run', input } : { id, type: 'warm' }
-    if (input) active.postMessage(message, [input.buffer])
-    else active.postMessage(message)
+    // The input stays usable here (the residual subtracts it after the run);
+    // the tiny 64x96 tensor is cheap to clone.
+    active.postMessage(message)
   })
 }
 
@@ -116,36 +122,81 @@ export function packRestoreInput(rgba: ArrayLike<number>): Float32Array {
   return out
 }
 
-/** Converts the model output back to opaque RGBA pixels. */
-export function unpackRestoreOutput(data: Float32Array): Uint8ClampedArray {
-  const plane = RESTORE_WIDTH * RESTORE_HEIGHT
-  const out = new Uint8ClampedArray(plane * 4)
-  for (let i = 0; i < plane; i++) {
-    const j = i * 4
-    for (let c = 0; c < 3; c++) {
-      const value = Number.isFinite(data[c * plane + i]) ? Math.round(data[c * plane + i] * 255) : 0
-      out[j + c] = value < 0 ? 0 : value > 255 ? 255 : value
+/** Smooth correction = model prediction minus its low-resolution input. */
+export function restoreResidual(output: Float32Array, input: Float32Array): Float32Array {
+  const size = 3 * RESTORE_WIDTH * RESTORE_HEIGHT
+  const residual = new Float32Array(size)
+  for (let i = 0; i < size && i < output.length; i++) {
+    const value = output[i] - input[i]
+    residual[i] = Number.isFinite(value) ? value : 0
+  }
+  return residual
+}
+
+interface Axis {
+  i0: Int32Array
+  i1: Int32Array
+  frac: Float32Array
+}
+
+function upsampleAxis(src: number, dst: number): Axis {
+  const i0 = new Int32Array(dst)
+  const i1 = new Int32Array(dst)
+  const frac = new Float32Array(dst)
+  for (let i = 0; i < dst; i++) {
+    const pos = ((i + 0.5) * src) / dst - 0.5
+    const clamped = pos < 0 ? 0 : pos > src - 1 ? src - 1 : pos
+    const lo = Math.floor(clamped)
+    i0[i] = lo
+    i1[i] = Math.min(src - 1, lo + 1)
+    frac[i] = clamped - lo
+  }
+  return { i0, i1, frac }
+}
+
+/**
+ * Adds a 64x96 smooth residual (RGB in [-1,1]) to full-resolution RGBA pixels
+ * with bilinear sampling, returning a new opaque RGBA buffer.
+ */
+export function applyResidual(
+  rgba: ArrayLike<number>,
+  width: number,
+  height: number,
+  residual: Float32Array,
+): Uint8ClampedArray {
+  const lw = RESTORE_WIDTH
+  const lh = RESTORE_HEIGHT
+  const plane = lw * lh
+  const ax = upsampleAxis(lw, width)
+  const ay = upsampleAxis(lh, height)
+  const out = new Uint8ClampedArray(width * height * 4)
+  for (let y = 0; y < height; y++) {
+    const y0 = ay.i0[y] * lw
+    const y1 = ay.i1[y] * lw
+    const fy = ay.frac[y]
+    for (let x = 0; x < width; x++) {
+      const x0 = ax.i0[x]
+      const x1 = ax.i1[x]
+      const fx = ax.frac[x]
+      const w00 = (1 - fx) * (1 - fy)
+      const w10 = fx * (1 - fy)
+      const w01 = (1 - fx) * fy
+      const w11 = fx * fy
+      const j = (y * width + x) * 4
+      for (let c = 0; c < 3; c++) {
+        const p = c * plane
+        const delta =
+          residual[p + y0 + x0] * w00 +
+          residual[p + y0 + x1] * w10 +
+          residual[p + y1 + x0] * w01 +
+          residual[p + y1 + x1] * w11
+        const value = Math.round(rgba[j + c] + delta * 255)
+        out[j + c] = value < 0 ? 0 : value > 255 ? 255 : value
+      }
+      out[j + 3] = 255
     }
-    out[j + 3] = 255
   }
   return out
-}
-
-interface CanvasSource {
-  canvas: HTMLCanvasElement
-  context: CanvasRenderingContext2D
-  pixels: Uint8ClampedArray
-}
-
-function drawSource(img: HTMLImageElement): CanvasSource | null {
-  const canvas = document.createElement('canvas')
-  canvas.width = RESTORE_WIDTH
-  canvas.height = RESTORE_HEIGHT
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return null
-  context.drawImage(img, 0, 0, RESTORE_WIDTH, RESTORE_HEIGHT)
-  const image = context.getImageData(0, 0, RESTORE_WIDTH, RESTORE_HEIGHT)
-  return { canvas, context, pixels: image.data }
 }
 
 /**
@@ -158,14 +209,32 @@ export async function restoreCover(dataUrl: string): Promise<string | null> {
   try {
     const img = await decodeImage(dataUrl)
     if (!img || !img.naturalWidth || !img.naturalHeight) return null
-    const source = drawSource(img)
-    if (!source) return null
-    const input = packRestoreInput(source.pixels)
+    const size = fitWithin(img.naturalWidth, img.naturalHeight, MAX_SIDE)
+    const canvas = document.createElement('canvas')
+    canvas.width = size.width
+    canvas.height = size.height
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) return null
+    context.drawImage(img, 0, 0, size.width, size.height)
+    const pixels = context.getImageData(0, 0, size.width, size.height).data
+
+    const low = document.createElement('canvas')
+    low.width = RESTORE_WIDTH
+    low.height = RESTORE_HEIGHT
+    const lowContext = low.getContext('2d', { willReadFrequently: true })
+    if (!lowContext) return null
+    lowContext.imageSmoothingEnabled = true
+    lowContext.imageSmoothingQuality = 'high'
+    lowContext.drawImage(img, 0, 0, RESTORE_WIDTH, RESTORE_HEIGHT)
+    const input = packRestoreInput(
+      lowContext.getImageData(0, 0, RESTORE_WIDTH, RESTORE_HEIGHT).data,
+    )
+
     const output = await request(input)
     if (!output || output.length < 3 * RESTORE_WIDTH * RESTORE_HEIGHT) return null
-    const restored = unpackRestoreOutput(output)
-    source.context.putImageData(new ImageData(restored, RESTORE_WIDTH, RESTORE_HEIGHT), 0, 0)
-    return source.canvas.toDataURL('image/jpeg', 0.92)
+    const restored = applyResidual(pixels, size.width, size.height, restoreResidual(output, input))
+    context.putImageData(new ImageData(restored, size.width, size.height), 0, 0)
+    return canvas.toDataURL('image/jpeg', 0.92)
   } catch {
     return null
   }

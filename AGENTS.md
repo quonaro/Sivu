@@ -199,16 +199,19 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
   (Apache-2.0) and `obb.ts` holds shared rotated-box/NMS helpers, `quad.ts`
   fits/snaps the crop quadrilateral, `mask.ts` picks the saliency region
 - `src/restore.ts` + `src/restoreWorker.ts` — on-device cover restoration:
-  tiny NAFNet ONNX model (`public/models/sivu-cover-restore.onnx`, ~1.03M
-  params, 4.2 MB) in a dedicated worker on onnxruntime-web (WebGPU→WASM),
-  fixed 384×576 input, returns null on any failure so the classic-normalised
-  crop is kept; `preloadRestore()` warms it on the scan screen
+  tiny NAFNet ONNX model (`public/models/sivu-cover-restore.onnx`, ~0.46M
+  params, ~1.9 MB) in a dedicated worker on onnxruntime-web (WebGPU→WASM).
+  The model predicts the restored 64×96 cover; `output − input` is upsampled
+  and added to the classic-normalised full-res crop (≤1280 px). Any failure
+  returns null so that crop is kept; `preloadRestore()` warms it on the scan
+  screen
 - `training/` — local dataset generator, real-photo fetch (`fetch_wikimedia.py`,
   `fetch_photos.py`), labeler, RTMDet-R-tiny fine-tune (`train_rtmdet_r.py`,
   `rtmdet_r_tiny_sivu.py`) and ONNX export (`export_rtmdet_r_onnx.py`);
   cover-restoration pipeline: `fetch_covers.py` (Open Library covers),
-  `restore_dataset.py` (synthetic degradations), `restore_arch.py`
-  (MIT NAFNet-tiny), `train_restore.py`, `export_restore_onnx.py`;
+  `restore_dataset.py` (synthetic degradations), `restore_lowres.py` (64×96
+  pairs with classic normalization), `restore_arch.py` (MIT NAFNet-tiny),
+  `train_restore.py`, `export_restore_onnx.py`;
   gitignored data/weights/venv, `public/models/sivu-rtmdet.onnx` is the
   shipped "Sivu" profile model (640 px, 1 class); `THIRD_PARTY_NOTICES.md`
   and `public/licenses/` carry the license notices
