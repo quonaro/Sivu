@@ -13,13 +13,16 @@ import { textBoxes } from './engine/textbox'
 import {
   ctcDecode,
   parseSpineRead,
+  pickBetterRead,
+  QUALITY_CASCADE_CONFIDENCE,
+  selectTextBoxes,
   type CtcResult,
   type RecognizedLine,
   type SpineRead,
 } from './ocrText'
 import type { DetectModel } from './types'
-import type { Quad } from './warp'
 import { allowWebGpu } from './webgpu'
+import type { Quad } from './warp'
 
 export type { SpineRead } from './ocrText'
 
@@ -68,21 +71,24 @@ const PROFILES: Record<DetectModel, DetectProfile> = {
   sivu: { maxSide: MAX_SIDE, edgeSide: 720 },
 }
 
-/** Cyrillic + Latin PP-OCRv6 tiny recognizer (2.5 MB, Apache-2.0). */
-const REC_MODEL_URL = '/models/ppocrv6_tiny_rec_cyrillic.onnx'
+/** Cyrillic + Latin PP-OCRv6 recognizers (Apache-2.0, same dictionary). */
+const REC_MODEL_URLS = {
+  tiny: '/models/ppocrv6_tiny_rec_cyrillic.onnx',
+  small: '/models/ppocrv6_small_rec_cyrillic.onnx',
+} as const
+type RecognizerKind = keyof typeof REC_MODEL_URLS
 const REC_DICT_URL = '/models/ppocrv6_tiny_rec_cyrillic_dict.json'
 /** Recognizer input height; width grows with the line up to REC_MAX_WIDTH. */
 const REC_HEIGHT = 48
 const REC_MAX_WIDTH = 1280
-
 let session: Promise<ort.InferenceSession> | null = null
 let saliencySession: Promise<ort.InferenceSession> | null = null
-let recSession: Promise<ort.InferenceSession> | null = null
 let sivuSession: Promise<ort.InferenceSession> | null = null
 let recChars: Promise<string[]> | null = null
-let gpuSupport: Promise<boolean> | null = null
 let sivuWarm: Promise<void> | null = null
 let saliencyWarm: Promise<void> | null = null
+let gpuSupport: Promise<boolean> | null = null
+const recSessions: Partial<Record<RecognizerKind, Promise<ort.InferenceSession>>> = {}
 
 // onnxruntime-web keeps one WASM module/stack per page: parallel
 // `InferenceSession.create` calls hit initWasm's "multiple calls" guard, and
@@ -199,15 +205,16 @@ function sivu(): Promise<ort.InferenceSession> {
   return sivuSession
 }
 
-/** Loads the text recognizer once; a failed load can be retried. */
-function recognizer(): Promise<ort.InferenceSession> {
-  if (!recSession) {
-    recSession = createSession(REC_MODEL_URL)
-    recSession.catch(() => {
-      recSession = null
-    })
-  }
-  return recSession
+/** Loads a recognizer once; a failed load can be retried. */
+function recognizer(kind: RecognizerKind): Promise<ort.InferenceSession> {
+  const existing = recSessions[kind]
+  if (existing) return existing
+  const created = createSession(REC_MODEL_URLS[kind])
+  created.catch(() => {
+    delete recSessions[kind]
+  })
+  recSessions[kind] = created
+  return created
 }
 
 /**
@@ -356,7 +363,9 @@ async function analyze(
 ): Promise<Frame | null> {
   if (width < 1 || height < 1) return null
   const { ox, oy, sw, sh } = scanArea(width, height, area)
-  const scale = Math.min(1, maxSide / Math.max(sw, sh))
+  // Upscale small crops (a narrow spine fills little of the frame) so tiny
+  // glyphs reach the detector at a usable size; large photos still shrink.
+  const scale = Math.min(maxSide / Math.max(sw, sh), 4)
   const w = Math.max(1, Math.round(sw * scale))
   const h = Math.max(1, Math.round(sh * scale))
   const pw = Math.ceil(w / STRIDE) * STRIDE
@@ -608,17 +617,19 @@ interface HorizontalFrame {
 }
 
 /**
- * Spines carry text rotated along their height. Rotating a vertical spine a
- * quarter turn puts its lines horizontal, which is what both the text
- * detector and the recognizer are trained on; the recognizer then tries each
- * line in both 0 and 180 degrees, so the reading direction does not matter.
+ * Spines carry text rotated along their height: rotating a vertical spine a
+ * quarter turn puts its lines horizontal, which is what both the text detector
+ * and the recognizer are trained on. Covers are portrait too but their lines
+ * are already horizontal, so they skip the rotation. The recognizer then tries
+ * each line in both 0 and 180 degrees, so the reading direction does not matter.
  */
-function horizontalFrame(
+function frameCanvas(
   source: CanvasImageSource,
   width: number,
   height: number,
+  rotateTall: boolean,
 ): HorizontalFrame {
-  if (height <= width * 1.15) {
+  if (!rotateTall || height <= width * 1.15) {
     const canvas = document.createElement('canvas')
     canvas.width = width
     canvas.height = height
@@ -743,29 +754,82 @@ async function recognizeLine(
   }
 }
 
-/**
- * Recognizes the title/author printed on a straightened spine photo. Works
- * fully on-device; returns null when no readable text is found or the models
- * cannot load, so the manual path always stays available.
- */
-export async function recognizeSpine(
+/** How hard to work on recognition: tiny only, cascade, or small first. */
+export type OcrQuality = 'fast' | 'auto' | 'quality'
+
+export interface RecognizeOptions {
+  quality?: OcrQuality
+}
+
+async function recognizeFrame(
   source: CanvasImageSource,
   width: number,
   height: number,
+  rotateTall: boolean,
+  options?: RecognizeOptions,
 ): Promise<SpineRead | null> {
   if (width < 1 || height < 1) return null
-  const frame = horizontalFrame(source, width, height)
+  const frame = frameCanvas(source, width, height, rotateTall)
   const regions = await detectTextRegions(frame.canvas, frame.width, frame.height)
-  const boxes = regions
-    .filter((r) => r.w >= 6 && r.h >= 6)
-    .sort((a, b) => a.y - b.y || a.x - b.x)
-    .slice(0, 6)
+  const boxes = selectTextBoxes(regions, 8)
   if (!boxes.length) return null
-  const [session, dict] = await Promise.all([recognizer(), dictionary()])
-  const lines: RecognizedLine[] = []
-  for (const box of boxes) {
-    const line = await recognizeLine(frame, box, session, dict).catch(() => null)
-    if (line) lines.push(line)
+  const dict = await dictionary()
+  const run = async (kind: RecognizerKind): Promise<SpineRead | null> => {
+    const session = await recognizer(kind)
+    const lines: RecognizedLine[] = []
+    for (const box of boxes) {
+      const line = await recognizeLine(frame, box, session, dict).catch(() => null)
+      if (line) lines.push(line)
+    }
+    return parseSpineRead(lines)
   }
-  return parseSpineRead(lines)
+  const quality = options?.quality ?? 'auto'
+  if (quality === 'quality') {
+    try {
+      const read = await run('small')
+      if (read) return read
+    } catch {
+      // Fall back to the tiny model below.
+    }
+    return run('tiny')
+  }
+  const fast = await run('tiny')
+  if (quality === 'fast' || (fast && fast.confidence >= QUALITY_CASCADE_CONFIDENCE)) return fast
+  try {
+    const better = await run('small')
+    return pickBetterRead(fast, better)
+  } catch {
+    // The small model is optional; keep the fast read when it cannot load.
+    return fast
+  }
+}
+
+/**
+ * Recognizes the title/author printed on a straightened spine photo. Rotates
+ * tall spines a quarter turn so their lines become horizontal. By default the
+ * tiny model runs first and the small model is tried only when the fast read
+ * is missing or low-confidence. Works fully on-device; returns null when no
+ * readable text is found or the models cannot load, so the manual path always
+ * stays available.
+ */
+export function recognizeSpine(
+  source: CanvasImageSource,
+  width: number,
+  height: number,
+  options?: RecognizeOptions,
+): Promise<SpineRead | null> {
+  return recognizeFrame(source, width, height, true, options)
+}
+
+/**
+ * Recognizes the title/author on a cover photo without rotating it: covers are
+ * portrait too, but their text lines are already horizontal.
+ */
+export function recognizeCover(
+  source: CanvasImageSource,
+  width: number,
+  height: number,
+  options?: RecognizeOptions,
+): Promise<SpineRead | null> {
+  return recognizeFrame(source, width, height, false, options)
 }

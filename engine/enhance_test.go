@@ -2,9 +2,9 @@ package main
 
 import "testing"
 
-// TestEnhanceImage pins the lighting-flatten + per-channel auto-levels
-// pipeline on a small gradient with a dark blot, a glare spot and a
-// semi-transparent pixel. The same fixture lives in src/engine/enhance.test.ts.
+// TestEnhanceImage pins the conservative contrast/saturation/sharpen pass on a
+// small gradient with a dark blot, a white spot and a semi-transparent pixel.
+// The same fixture lives in src/engine/enhance.test.ts.
 func TestEnhanceImage(t *testing.T) {
 	const w, h = 8, 6
 	rgba := make([]byte, w*h*4)
@@ -23,16 +23,17 @@ func TestEnhanceImage(t *testing.T) {
 	rgba[i], rgba[i+1], rgba[i+2], rgba[i+3] = 255, 255, 255, 128
 
 	want := []byte{
-		148, 112, 60, 255, 172, 125, 66, 255, 189, 131, 66, 255, 197, 126, 58, 255, 205, 123, 52, 255,
-		211, 119, 44, 255, 227, 124, 44, 255, 253, 135, 49, 255, 157, 127, 77, 255, 182, 140, 83, 255,
-		198, 146, 82, 255, 206, 142, 74, 255, 213, 138, 68, 255, 222, 134, 60, 255, 237, 138, 60, 255,
-		255, 150, 66, 255, 158, 136, 88, 255, 183, 150, 95, 255, 198, 154, 94, 255, 36, 27, 18, 255, 216,
-		146, 78, 255, 222, 142, 71, 255, 238, 146, 71, 255, 255, 159, 76, 255, 155, 141, 96, 255, 180,
-		155, 103, 255, 195, 157, 100, 255, 201, 154, 92, 255, 209, 150, 85, 255, 218, 145, 77, 255, 234,
-		148, 74, 255, 255, 162, 81, 255, 149, 144, 103, 255, 174, 158, 110, 255, 190, 163, 108, 255, 197,
-		157, 98, 255, 205, 153, 90, 255, 255, 255, 249, 128, 228, 151, 80, 255, 255, 165, 87, 255, 145,
-		149, 111, 255, 168, 162, 118, 255, 183, 166, 116, 255, 191, 160, 104, 255, 199, 155, 95, 255,
-		208, 151, 87, 255, 224, 153, 84, 255, 251, 167, 91, 255,
+		79, 58, 25, 255, 101, 69, 30, 255, 123, 80, 36, 255, 144, 90, 40, 255, 164, 99,
+		44, 255, 185, 109, 49, 255, 205, 118, 52, 255, 227, 129, 57, 255, 85, 71, 42, 255,
+		107, 82, 47, 255, 128, 93, 52, 255, 150, 104, 57, 255, 170, 112, 61, 255, 190, 121,
+		64, 255, 210, 131, 68, 255, 232, 142, 74, 255, 89, 83, 57, 255, 111, 94, 62, 255,
+		135, 107, 70, 255, 10, 10, 10, 255, 175, 126, 77, 255, 194, 133, 79, 255, 215, 143,
+		84, 255, 237, 154, 89, 255, 94, 95, 73, 255, 116, 106, 78, 255, 137, 117, 83, 255,
+		159, 128, 88, 255, 178, 136, 91, 255, 198, 145, 94, 255, 218, 154, 98, 255, 240, 165,
+		103, 255, 99, 107, 88, 255, 120, 118, 93, 255, 141, 128, 98, 255, 162, 138, 102, 255,
+		181, 147, 105, 255, 255, 255, 255, 128, 222, 165, 113, 255, 245, 177, 119, 255, 105, 120,
+		105, 255, 125, 130, 109, 255, 146, 141, 114, 255, 166, 150, 117, 255, 187, 160, 122, 255,
+		207, 169, 125, 255, 228, 180, 130, 255, 251, 191, 136, 255,
 	}
 	got := EnhanceImage(rgba, w, h)
 	if len(got) != len(want) {
@@ -42,6 +43,34 @@ func TestEnhanceImage(t *testing.T) {
 		if got[k] != want[k] {
 			t.Fatalf("byte %d: got %d, want %d", k, got[k], want[k])
 		}
+	}
+}
+
+func TestEnhanceImageKeepsMultiColourCover(t *testing.T) {
+	const w, h = 30, 30
+	rgba := make([]byte, w*h*4)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			i := (y*w + x) * 4
+			r, g, b := 30, 25, 20
+			if y >= 10 && y < 20 {
+				r, g, b = 200, 35, 45
+			} else if y >= 20 {
+				r, g, b = 220, 210, 190
+			}
+			rgba[i], rgba[i+1], rgba[i+2], rgba[i+3] = byte(r), byte(g), byte(b), 255
+		}
+	}
+	got := EnhanceImage(rgba, w, h)
+	red := got[(15*w+15)*4 : (15*w+15)*4+4]
+	if int(red[0]) <= 2*int(red[1]) || int(red[0]) <= 2*int(red[2]) {
+		t.Fatalf("red band lost its hue: %v", red)
+	}
+	if y := luma(int(got[(5*w+5)*4]), int(got[(5*w+5)*4+1]), int(got[(5*w+5)*4+2])); y > 60 {
+		t.Fatalf("dark area washed out: luma %d", y)
+	}
+	if y := luma(int(got[(25*w+25)*4]), int(got[(25*w+25)*4+1]), int(got[(25*w+25)*4+2])); y < 170 {
+		t.Fatalf("paper area darkened: luma %d", y)
 	}
 }
 

@@ -54,6 +54,8 @@ describe('BookSpine', () => {
     expect(style).toContain('--book-spine-m: ')
     expect(style).toContain('--book-cover-m: ')
     expect(style).toContain('--book-pages-m: ')
+    expect(style).toContain('--book-spine-m3d: ')
+    expect(style).toContain('--book-cover-m3d: ')
     expect(style).toContain('--book-pages-m3d: ')
     expect(style).toMatch(/--book-shift-x: \d+\.\d+px/)
     expect(style).toMatch(/--book-shadow-left: -?\d+\.\d+px/)
@@ -275,10 +277,20 @@ describe('BookSpine', () => {
     const shadowDrop = css.match(/@keyframes book-shadow-drop \{[\s\S]*?\n\}/)?.[0] ?? ''
     expect(shadowDrop).toContain('filter: var(--book-shadow)')
     expect(shadowDrop).toContain('filter: var(--book-shadow-gone)')
+    expect(shadowDrop).toContain('perspective: 1800px')
+    expect(shadowDrop).toMatch(/perspective-origin:\s*50% 50%/)
     expect(rule('.drag-ghost--dropping.drag-ghost--flying .book.book--floating')).toContain(
       'animation: book-shadow-drop 0.34s',
     )
     expect(rule('.drag-ghost--dropping .book.book--floating')).not.toContain('--book-shadow:')
+  })
+
+  it('paints shelf spine and cover with the exact perspective projection like the drop ghost', () => {
+    const css = readFileSync(resolve('src/style.css'), 'utf8')
+    const spine = css.match(/\.book__spine \{[\s\S]*?\n\}/)?.[0] ?? ''
+    const cover = css.match(/\.book \.book__cover \{[\s\S]*?\n\}/)?.[0] ?? ''
+    expect(spine).toContain('transform: matrix3d(var(--book-spine-m3d,')
+    expect(cover).toContain('transform: matrix3d(var(--book-cover-m3d,')
   })
 
   it('pitches the lifted drag ghost so the top page block stays visible', () => {

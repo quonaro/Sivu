@@ -1,6 +1,20 @@
+import { normalizeForSearch, rankMetadata, tokenSimilarity } from './bookMatch'
 import { cachedCatalog } from './catalogCache'
 import { openLibraryCoverUrl } from './cover'
 import { isbn10to13, normalizeISBN, validISBN10, validISBN13 } from './engine/isbn'
+
+/** Per-provider network timeout, so one slow catalog does not stall search. */
+const PROVIDER_TIMEOUT_MS = 6000
+
+async function fetchCatalog(url: string): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS)
+  try {
+    return await fetch(url, { signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export type MetadataSource = 'google' | 'openlibrary' | 'archive'
 
@@ -70,7 +84,7 @@ function toOpenLibraryMetadata(entry: OpenLibraryBook): Metadata {
 async function lookupOpenLibraryByISBN(isbn: string): Promise<Metadata | null> {
   try {
     const url = `https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`
-    const res = await fetch(url)
+    const res = await fetchCatalog(url)
     if (!res.ok) return null
     const json = (await res.json()) as Record<string, OpenLibraryBook>
     const entry = json[`ISBN:${isbn}`]
@@ -114,7 +128,7 @@ function toOpenLibrarySearchMetadata(d: OpenLibrarySearchDoc): Metadata {
 async function searchOpenLibrary(query: string): Promise<Metadata[]> {
   try {
     const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&limit=8&fields=title,author_name,publisher,first_publish_year,number_of_pages_median,cover_i,language`
-    const res = await fetch(url)
+    const res = await fetchCatalog(url)
     if (!res.ok) return []
     const json = (await res.json()) as { docs?: OpenLibrarySearchDoc[] }
     return [...(json.docs ?? [])]
@@ -130,7 +144,7 @@ export const BROWSE_LIMIT = 50
 
 async function loadBrowseBooks(limit: number): Promise<Metadata[]> {
   try {
-    const res = await fetch(`https://openlibrary.org/trending/weekly.json?limit=${limit}`)
+    const res = await fetchCatalog(`https://openlibrary.org/trending/weekly.json?limit=${limit}`)
     if (res.ok) {
       const json = (await res.json()) as { works?: OpenLibrarySearchDoc[] }
       const works = (json.works ?? [])
@@ -199,7 +213,7 @@ function toGoogleMetadata(item: GoogleVolume): Metadata | null {
 
 async function googleVolumes(url: string): Promise<GoogleVolume[]> {
   try {
-    const res = await fetch(url)
+    const res = await fetchCatalog(url)
     if (!res.ok) return []
     const json = (await res.json()) as { items?: GoogleVolume[] }
     return json.items ?? []
@@ -210,8 +224,8 @@ async function googleVolumes(url: string): Promise<GoogleVolume[]> {
 
 async function lookupGoogleByISBN(isbn: string): Promise<Metadata | null> {
   const key = googleBooksKey()
-  if (!key) return null
-  const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=3&key=${encodeURIComponent(key)}`
+  const keyParam = key ? `&key=${encodeURIComponent(key)}` : ''
+  const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=3${keyParam}`
   for (const item of await googleVolumes(url)) {
     const meta = toGoogleMetadata(item)
     if (meta) return meta
@@ -221,8 +235,8 @@ async function lookupGoogleByISBN(isbn: string): Promise<Metadata | null> {
 
 async function searchGoogle(query: string): Promise<Metadata[]> {
   const key = googleBooksKey()
-  if (!key) return []
-  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5&printType=books&key=${encodeURIComponent(key)}`
+  const keyParam = key ? `&key=${encodeURIComponent(key)}` : ''
+  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5&printType=books${keyParam}`
   const items = await googleVolumes(url)
   return items
     .map(toGoogleMetadata)
@@ -262,7 +276,7 @@ async function searchArchiveRaw(query: string): Promise<ArchiveDoc[]> {
     params.set('rows', '10')
     params.set('page', '1')
     params.set('output', 'json')
-    const res = await fetch(`https://archive.org/advancedsearch.php?${params.toString()}`)
+    const res = await fetchCatalog(`https://archive.org/advancedsearch.php?${params.toString()}`)
     if (!res.ok) return []
     const json = (await res.json()) as { response?: { docs?: ArchiveDoc[] } }
     return json.response?.docs ?? []
@@ -301,17 +315,24 @@ async function searchArchive(query: string): Promise<Metadata[]> {
   const cleaned = escapeArchiveQuery(query)
   const terms = cleaned
     .split(' ')
-    .map((word) => word.toLowerCase())
+    .map((word) => normalizeForSearch(word))
     .filter((word) => word.length > 1 && !ARCHIVE_STOP_WORDS.has(word))
   if (!terms.length) return []
-  const titleOr = terms.map((word) => `title:(${word})`).join(' OR ')
+  const titleOr = terms.map((word) => `(title:(${word}) OR creator:(${word}))`).join(' OR ')
   const docs = await searchArchiveRaw(`(${titleOr}) AND mediatype:texts`)
-  const allTerms = cleaned.toLowerCase().split(' ')
+  const needed = Math.max(1, Math.ceil(terms.length * 0.5))
   return docs
     .filter((doc) => {
-      const text =
-        `${doc.title ?? ''} ${Array.isArray(doc.creator) ? doc.creator.join(' ') : (doc.creator ?? '')}`.toLowerCase()
-      return allTerms.every((term) => !term || text.includes(term))
+      const creator = Array.isArray(doc.creator) ? doc.creator.join(' ') : (doc.creator ?? '')
+      const text = normalizeForSearch(`${doc.title ?? ''} ${creator}`)
+      const words = text.split(' ')
+      let matched = 0
+      for (const term of terms) {
+        if (text.includes(term) || words.some((word) => tokenSimilarity(term, word) >= 0.75)) {
+          matched++
+        }
+      }
+      return matched >= needed
     })
     .map(toArchiveMetadata)
     .filter((meta): meta is Metadata => meta !== null)
@@ -346,21 +367,13 @@ export function lookupByISBN(raw: string): Promise<Metadata | null> {
   )
 }
 
-function normalizeKey(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-}
-
 /** Merge duplicates across providers, keeping provider priority and filling gaps. */
 export function mergeMetadata(list: Metadata[]): Metadata[] {
   const merged: Metadata[] = []
   const byTitle = new Map<string, number>()
   for (const meta of list) {
     if (!meta.title) continue
-    const key = normalizeKey(meta.title)
+    const key = normalizeForSearch(meta.title)
     const index = byTitle.get(key)
     if (index === undefined) {
       byTitle.set(key, merged.length)
@@ -387,14 +400,15 @@ export function searchBooks(query: string): Promise<Metadata[]> {
   const q = query.trim()
   if (!q) return Promise.resolve([])
   return cachedCatalog(
-    `search:${normalizeKey(q)}`,
+    `search:${normalizeForSearch(q)}`,
     async () => {
       const [google, openlibrary, archive] = await Promise.all([
         searchGoogle(q),
         searchOpenLibrary(q),
         searchArchive(q),
       ])
-      return mergeMetadata([...google, ...openlibrary, ...archive]).slice(0, SEARCH_LIMIT)
+      const merged = mergeMetadata([...google, ...openlibrary, ...archive])
+      return rankMetadata(merged, q).slice(0, SEARCH_LIMIT)
     },
     (books) => books.length === 0,
   )

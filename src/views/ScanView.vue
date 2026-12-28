@@ -12,6 +12,7 @@ import { decodeImage, readFileAsDataURL } from '../imageFile'
 import { detectForPhoto } from '../scanCropDetect'
 import { useScanLookup } from '../useScanLookup'
 import { preloadDetector } from '../ocr'
+import { preloadRestore, restoreCover } from '../restore'
 import { AIM_QUAD, COVER_AIM_QUAD, usePhotoCrop } from '../usePhotoCrop'
 import type { PhotoSide } from '../types'
 import { quadBounds, type Quad } from '../warp'
@@ -41,6 +42,8 @@ const cameraError = ref<CameraErrorReason | null>(null)
 // The camera briefly delivers static placeholder frames while it warms up;
 // keep the video hidden until real, changing frames arrive.
 const videoReady = ref(false)
+// True while the cover-restoration model is running on a freshly cropped cover.
+const restoring = ref(false)
 
 const photo = ref('')
 const cropped = ref('')
@@ -190,6 +193,7 @@ onMounted(() => {
   // Warm the selected model while the live preview settles, so the first
   // shutter press does not wait for WebGPU shaders / WASM JIT.
   void preloadDetector(store.settings.detectModel)
+  void preloadRestore()
   // Rotation doesn't recreate the activity, so re-assert the bar style after
   // the native config-change fallback runs.
   window.addEventListener('resize', refreshSystemBars)
@@ -382,29 +386,43 @@ async function onFile(event: Event) {
 
 // --- crop ------------------------------------------------------------------
 
+// Runs the learned restoration model on a cropped front/back cover; when the
+// model is unavailable (or fails) the classic-normalised photo is kept.
+async function enhanceCover(dataUrl: string): Promise<string> {
+  restoring.value = true
+  try {
+    const restored = await restoreCover(dataUrl)
+    return restored || dataUrl
+  } finally {
+    restoring.value = false
+  }
+}
+
 // The quad is warped into an upright image, so an angled spine comes out flat.
 async function finishCrop() {
-  if (!cropValid.value) return
+  if (!cropValid.value || restoring.value) return
   const target = photoEdit.value
   const coverScan = editingCoverScan.value
   const wasEditingSpine = editingSpine.value
   const result = await cropPhoto(photo.value)
   if (!result) return
   if (target) {
+    const dataUrl = target.side === 'spine' ? result.dataUrl : await enhanceCover(result.dataUrl)
     const patch =
       target.side === 'front'
-        ? { cover: result.dataUrl }
+        ? { cover: dataUrl }
         : target.side === 'back'
-          ? { coverBack: result.dataUrl }
-          : { spine: result.dataUrl }
+          ? { coverBack: dataUrl }
+          : { spine: dataUrl }
     await updateBook(target.bookId, patch)
     close()
     return
   }
   if (coverScan) {
+    const cover = await enhanceCover(result.dataUrl)
     editingCoverScan.value = null
     photo.value = ''
-    setCoverPhoto(coverScan, result.dataUrl)
+    setCoverPhoto(coverScan, cover)
     step.value = 'confirm'
     return
   }
@@ -412,10 +430,11 @@ async function finishCrop() {
   if (side !== 'spine') {
     // A scanned front/back cover becomes that face of the book instead of the
     // spine texture; the front cover also feeds title recognition.
-    setCoverPhoto(side, result.dataUrl)
+    const cover = await enhanceCover(result.dataUrl)
+    setCoverPhoto(side, cover)
     step.value = 'confirm'
     if (side === 'front' && !form.title.trim()) {
-      void autoLookup(result.canvas, result.width, result.height)
+      void autoLookup(result.canvas, result.width, result.height, { side: 'cover' })
     }
     return
   }
@@ -642,5 +661,10 @@ function close() {
 
     <!-- Search sits above both the live capture and the confirm sheet. -->
     <ScanSearchPanel :open="searchOpen" @close="cancelSearch" @pick="pickFound" />
+
+    <div v-if="restoring" class="scan__restoring" role="status" aria-live="polite">
+      <span class="scan__restoring-spinner" aria-hidden="true" />
+      <p>{{ t('scan.restoringCover') }}</p>
+    </div>
   </div>
 </template>

@@ -60,8 +60,11 @@ const style = computed(() => ({
   '--book-spine-m': cssMatrix(projection.value.spine.matrix),
   '--book-cover-m': cssMatrix(projection.value.cover.matrix),
   '--book-pages-m': cssMatrix(projection.value.pages.matrix),
-  // Exact perspective map for the top page face: an affine matrix drifts a
-  // few px on thick books and either opens a seam or overhangs the cover.
+  // Exact perspective maps for every face: the floating drop ghost renders
+  // with live CSS 3D at the same camera, so spine, cover and pages must land
+  // on the exact same quad when the ghost hands over to the shelf copy.
+  '--book-spine-m3d': cssMatrix(projection.value.spine.matrix3d),
+  '--book-cover-m3d': cssMatrix(projection.value.cover.matrix3d),
   '--book-pages-m3d': cssMatrix(projection.value.pages.matrix3d),
   '--book-shift-x': `${(-projection.value.left).toFixed(2)}px`,
   '--book-shadow-left': `${projection.value.left.toFixed(2)}px`,

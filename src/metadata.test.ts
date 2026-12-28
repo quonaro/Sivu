@@ -43,13 +43,14 @@ describe('searchBooks', () => {
     const results = await searchBooks('Преступление и наказание')
     expect(results.map((r) => r.title)).toEqual([
       'Преступление и наказание',
-      'Без обложки',
       'Crime and Punishment',
+      'Без обложки',
       'Another edition',
     ])
     expect(results[0].cover).toBe('https://covers.openlibrary.org/b/id/20-L.jpg')
-    expect(results[2].cover).toBe('https://covers.openlibrary.org/b/id/10-L.jpg')
-    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain('language')
+    expect(results[1].cover).toBe('https://covers.openlibrary.org/b/id/10-L.jpg')
+    const urls = fetchMock.mock.calls.map((call) => String((call as unknown[])[0]))
+    expect(urls.find((url) => url.includes('openlibrary.org/search.json'))).toContain('language')
   })
 
   it('returns no results for an empty query without calling the API', async () => {
@@ -119,9 +120,9 @@ describe('searchBooks', () => {
     const results = await searchBooks('Идиот')
     expect(results.map((r) => r.title)).toEqual([
       'Идиот',
-      'Белая гвардия',
-      'Солярис',
       'Идиот. Том 7',
+      'Солярис',
+      'Белая гвардия',
     ])
     expect(results[0]).toMatchObject({
       title: 'Идиот',
@@ -131,20 +132,20 @@ describe('searchBooks', () => {
     })
     // Missing fields are filled by the Open Library duplicate, without replacing the cover.
     expect(results[0].author).toBe('Фёдор Достоевский')
-    expect(results[2]).toMatchObject({
-      title: 'Солярис',
-      source: 'openlibrary',
-      cover: 'https://covers.openlibrary.org/b/id/30-L.jpg',
-    })
-    expect(results[3]).toMatchObject({
+    expect(results[1]).toMatchObject({
       title: 'Идиот. Том 7',
       author: 'Фёдор Достоевский',
       source: 'archive',
       cover: 'https://archive.org/services/img/idiot-7',
     })
+    expect(results[2]).toMatchObject({
+      title: 'Солярис',
+      source: 'openlibrary',
+      cover: 'https://covers.openlibrary.org/b/id/30-L.jpg',
+    })
   })
 
-  it('skips Google Books when VITE_GOOGLE_BOOKS_KEY is not configured', async () => {
+  it('queries Google Books without a key and passes the key when configured', async () => {
     const urls: string[] = []
     vi.stubGlobal(
       'fetch',
@@ -154,16 +155,72 @@ describe('searchBooks', () => {
       }),
     )
     await searchBooks('Идиот')
-    expect(urls.some((url) => url.includes('googleapis.com'))).toBe(false)
+    const google = urls.find((url) => url.includes('googleapis.com'))
+    expect(google).toBeDefined()
+    expect(google).not.toContain('key=')
     expect(urls.some((url) => url.includes('openlibrary.org'))).toBe(true)
     expect(urls.some((url) => url.includes('archive.org'))).toBe(true)
+
+    localStorage.clear()
+    urls.length = 0
+    vi.stubEnv('VITE_GOOGLE_BOOKS_KEY', 'test-key')
+    await searchBooks('Идиот')
+    expect(urls.find((url) => url.includes('googleapis.com'))).toContain('key=test-key')
+  })
+
+  it('ranks an exact title above a wrong title with a cover from a higher-priority provider', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = String(input)
+        if (url.includes('googleapis.com')) {
+          return jsonResponse({
+            items: [
+              {
+                volumeInfo: {
+                  title: 'Солярис',
+                  authors: ['Станислав Лем'],
+                  imageLinks: { thumbnail: 'https://books.google.com/solaris.jpg' },
+                },
+              },
+            ],
+          })
+        }
+        if (url.includes('openlibrary.org/search.json')) {
+          return jsonResponse({
+            docs: [{ title: 'Идиот', author_name: ['Фёдор Достоевский'] }],
+          })
+        }
+        return jsonResponse({ response: { docs: [] } })
+      }),
+    )
+    const results = await searchBooks('Идиот')
+    expect(results.map((r) => r.title)).toEqual(['Идиот', 'Солярис'])
+  })
+
+  it('keeps archive results that differ by one OCR typo in a word', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        if (String(input).includes('archive.org')) {
+          return jsonResponse({
+            response: {
+              docs: [
+                { identifier: 'idiot', title: 'Идиот', creator: 'Фёдор Достоевский' },
+                { identifier: 'other', title: 'Солярис', creator: 'Станислав Лем' },
+              ],
+            },
+          })
+        }
+        return jsonResponse({ docs: [] })
+      }),
+    )
+    const results = await searchBooks('Идиот Достоевкский')
+    expect(results.map((r) => r.title)).toContain('Идиот')
   })
 
   it('caches search results locally and reuses them for repeat queries', async () => {
-    const fetchMock = vi.fn(async (_input: string | URL) =>
-      jsonResponse({ docs: [], response: { docs: [] } }),
-    )
-    fetchMock.mockImplementationOnce(async (input: string | URL) =>
+    const fetchMock = vi.fn(async (input: string | URL) =>
       String(input).includes('openlibrary.org/search.json')
         ? jsonResponse({
             docs: [{ title: 'Идиот', author_name: ['Фёдор Достоевский'], cover_i: 20 }],

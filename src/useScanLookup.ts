@@ -1,11 +1,17 @@
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { matchScore, rankMetadata } from './bookMatch'
 import { sizeWithThicknessFromPages } from './bookSize'
 import { downloadCover } from './cover'
-import { searchBooks, toISBN13, type Metadata } from './metadata'
-import { recognizeSpine } from './ocr'
+import { lookupByISBN, searchBooks, toISBN13, type Metadata } from './metadata'
+import { findISBN13 } from './isbnText'
+import { recognizeCover, recognizeSpine } from './ocr'
+import { searchQueries } from './ocrText'
 import { addBook, store } from './store'
 import type { BookSize, BookStatus } from './types'
+
+/** Minimum title match score to autofill fields from an online result. */
+const AUTO_MATCH_CONFIDENCE = 0.6
 
 /**
  * Confirm-screen state for a scanned book: OCR title recognition, online
@@ -80,12 +86,20 @@ export function useScanLookup() {
    * OCR the straightened spine, fill the title/author and immediately look the
    * book up online. A found cover wins; otherwise the normalized photo stays.
    */
-  async function autoLookup(source: CanvasImageSource, width: number, height: number) {
+  async function autoLookup(
+    source: CanvasImageSource,
+    width: number,
+    height: number,
+    options?: { side?: 'spine' | 'cover' },
+  ) {
     const token = ++autoToken
     lookupMessage.value = t('scan.recognizing')
     let read = null
     try {
-      read = await recognizeSpine(source, width, height)
+      read =
+        options?.side === 'cover'
+          ? await recognizeCover(source, width, height)
+          : await recognizeSpine(source, width, height)
     } catch {
       read = null
     }
@@ -97,11 +111,44 @@ export function useScanLookup() {
     if (!form.title.trim()) form.title = read.title
     if (!form.author.trim() && read.author) form.author = read.author
     const recognizedTitle = read.title
+    const reference = [read.title, read.author].filter(Boolean).join(' ')
     lookupMessage.value = ''
     searching.value = true
+    // An ISBN printed in the text is an exact identifier: try it before any
+    // free-text search and fill metadata straight from the ISBN lookup.
+    const detectedISBN = findISBN13(read.text)
+    if (detectedISBN) {
+      if (!form.isbn.trim()) form.isbn = detectedISBN
+      try {
+        const byISBN = await lookupByISBN(detectedISBN)
+        if (token !== autoToken) return
+        if (byISBN?.title) {
+          if (form.title === recognizedTitle) fill(byISBN, !!coverUrl.value)
+          results.value = []
+          lookupMessage.value = ''
+          searching.value = false
+          return
+        }
+      } catch {
+        // Fall through to the text search below.
+      }
+      if (token !== autoToken) return
+    }
     let found: Metadata[] = []
+    let topScore = -1
     try {
-      found = await searchBooks(read.text || read.title)
+      for (const query of searchQueries(read)) {
+        const got = await searchBooks(query)
+        if (token !== autoToken) return
+        if (!got.length) continue
+        const ranked = rankMetadata(got, reference)
+        const score = matchScore(ranked[0], read.title)
+        if (score > topScore) {
+          topScore = score
+          found = ranked
+        }
+        if (score >= AUTO_MATCH_CONFIDENCE) break
+      }
     } catch {
       if (token === autoToken) {
         searching.value = false
@@ -111,19 +158,32 @@ export function useScanLookup() {
     }
     if (token !== autoToken) return
     searching.value = false
-    const withCover = found.find((meta) => !!meta.cover)
     const untouched = form.title === recognizedTitle
     const keepCover = !!coverUrl.value
-    if (withCover && untouched) {
-      fill(withCover, keepCover)
-      results.value = []
-      lookupMessage.value = ''
-      return
-    }
     if (found.length) {
-      if (untouched) fill(found[0], keepCover)
-      results.value = found
-      if (withCover) return
+      const confident = topScore >= AUTO_MATCH_CONFIDENCE
+      const withCover = found.find(
+        (meta) => !!meta.cover && matchScore(meta, read.title) >= AUTO_MATCH_CONFIDENCE,
+      )
+      if (confident) {
+        if (untouched) fill(withCover ?? found[0], keepCover)
+        if (withCover && untouched) {
+          results.value = []
+          lookupMessage.value = ''
+          return
+        }
+        results.value = found
+        if (withCover) {
+          lookupMessage.value = ''
+          return
+        }
+      } else {
+        // Low-confidence guess: keep the OCR fields untouched and let the user
+        // pick from the candidates instead of silently showing a wrong cover.
+        results.value = found
+        lookupMessage.value = t('scan.chooseMatch')
+        return
+      }
     }
     lookupMessage.value = t('scan.notFoundPhoto')
   }

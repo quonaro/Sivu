@@ -193,13 +193,22 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
   cover strips and dismiss the inline boot splash
 - `engine/` — Go WASM logic (`isbn.go`, `detect.go`) + js/wasm bindings
   (`main.go`); detector fixtures in `engine/testdata/`
-- `src/engine/` — wasm loader and JS fallback (`isbn.ts`, `detect.ts`) with
+- `src/engine/` — wasm loader and JS fallback (`isbn.ts`, `detect.ts`, safe
+  photo normalization `enhance.ts`) with
   parity tests; `rtmdet.ts` decodes our own RTMDet-R-tiny book detector
   (Apache-2.0) and `obb.ts` holds shared rotated-box/NMS helpers, `quad.ts`
   fits/snaps the crop quadrilateral, `mask.ts` picks the saliency region
+- `src/restore.ts` + `src/restoreWorker.ts` — on-device cover restoration:
+  tiny NAFNet ONNX model (`public/models/sivu-cover-restore.onnx`, ~1.03M
+  params, 4.2 MB) in a dedicated worker on onnxruntime-web (WebGPU→WASM),
+  fixed 384×576 input, returns null on any failure so the classic-normalised
+  crop is kept; `preloadRestore()` warms it on the scan screen
 - `training/` — local dataset generator, real-photo fetch (`fetch_wikimedia.py`,
   `fetch_photos.py`), labeler, RTMDet-R-tiny fine-tune (`train_rtmdet_r.py`,
   `rtmdet_r_tiny_sivu.py`) and ONNX export (`export_rtmdet_r_onnx.py`);
+  cover-restoration pipeline: `fetch_covers.py` (Open Library covers),
+  `restore_dataset.py` (synthetic degradations), `restore_arch.py`
+  (MIT NAFNet-tiny), `train_restore.py`, `export_restore_onnx.py`;
   gitignored data/weights/venv, `public/models/sivu-rtmdet.onnx` is the
   shipped "Sivu" profile model (640 px, 1 class); `THIRD_PARTY_NOTICES.md`
   and `public/licenses/` carry the license notices
@@ -209,8 +218,17 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
 - `src/migrate.ts` — converts legacy rows/backups where a cabinet and its shelf
   were one entity into separate cabinets and shelves
 - `src/metadata.ts` — multi-source ISBN lookup and free-text search: Open
-  Library + Internet Archive (keyless) and optional Google Books
-  (`VITE_GOOGLE_BOOKS_KEY`), merged/deduped with `source` badges
+  Library + Internet Archive (keyless) and Google Books (keyless by default,
+  `VITE_GOOGLE_BOOKS_KEY` adds a quota key), merged/deduped with `source`
+  badges, per-provider timeout, results ranked by relevance
+- `src/bookMatch.ts` — pure OCR/catalog matching: Latin/cyrillic homoglyph
+  repair, search normalization, relevance scoring and ranking (used by
+  `metadata.ts`, `ocrText.ts` and `useScanLookup.ts`)
+- `src/ocr.ts` — on-device ONNX OCR: PP-OCRv6 detector, tiny/small Cyrillic
+  recognizers (tiny first, small cascade below 0.8 confidence or quality mode),
+  spine rotation vs upright cover OCR, crop upscaling; `src/ocrText.ts` holds
+  pure CTC decode, imprint filtering, box dedupe and title/author parsing;
+  `src/isbnText.ts` extracts checksum-valid ISBN-13 from OCR text
 - `src/cover.ts` — downloads Open Library covers into compact data URLs (with
   large → medium → small fallback) so covers work offline
 - `src/shelf.ts` — pure spine size/palette/drop-index helpers
@@ -270,6 +288,11 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
 - 3D book preview on confirm: scanned spine texture, tap front/back cover to
   take a photo (stored as `cover` / `coverBack`), orbit with inertia, pinch
   zoom + pan, wheel zoom, reset view, 2D fallback without WebGL.
+- Cover restoration: every crop gets the conservative classic pass (mild
+  contrast/saturation/sharpen); front/back covers then run the tiny NAFNet
+  model once (progress overlay «Улучшаем обложку…», WebGPU→WASM, falls back to
+  the classic crop on failure/timeout). Spines keep the classic pass only; the
+  original photo is not stored. See ADR 0046.
 - Book sheet: status, progress, page count, physical size (width × height ×
   thickness, mm), shelf, quotes, delete, plus a tappable preview that opens
   the 3D book viewer with size-aware geometry and front/back cover photos.

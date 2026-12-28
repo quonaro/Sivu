@@ -1776,7 +1776,7 @@ body.book-dragging {
     inset -1px 0 0 rgb(0 0 0 / 22%),
     inset 0 -2px 4px rgb(0 0 0 / 22%);
   transform-origin: 0 0;
-  transform: matrix(var(--book-spine-m, 1, 0, 0, 1, 0, 0));
+  transform: matrix3d(var(--book-spine-m3d, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
 }
 
 /* Soft matte-rounded spine shading over both generated and scanned spines:
@@ -1925,11 +1925,15 @@ body.book-dragging {
   from {
     filter: var(--book-shadow);
     perspective: 820px;
+    perspective-origin: 50% 58%;
   }
 
   to {
     filter: var(--book-shadow-gone);
     perspective: 1800px;
+    /* Match shelfProjection(), whose perspective vanishes at the box centre,
+       so the ghost's final frame lands on the exact shelf-copy quad. */
+    perspective-origin: 50% 50%;
   }
 }
 
@@ -2000,7 +2004,7 @@ body.book-dragging {
     inset 0 0 0 1px rgb(255 255 255 / 14%),
     inset -1px 0 2px rgb(0 0 0 / 20%);
   transform-origin: 0 0;
-  transform: matrix(var(--book-cover-m, 1, 0, 0, 1, 0, 0));
+  transform: matrix3d(var(--book-cover-m3d, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
 }
 
 /* Bevel + rounded-cover shading over both generated and photo covers: the
@@ -3687,6 +3691,42 @@ body:has(.drag-ghost) {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+/* cover restoration progress overlay */
+.scan__restoring {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgb(12 10 9 / 62%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  backdrop-filter: blur(3px);
+}
+
+.scan__restoring p {
+  margin: 0;
+}
+
+.scan__restoring-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgb(255 255 255 / 28%);
+  border-top-color: #fff;
+  animation: scan-restoring-spin 0.8s linear infinite;
+}
+
+@keyframes scan-restoring-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .scan__confirm {

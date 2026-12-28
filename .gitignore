@@ -32,6 +32,7 @@ training/seed/
 training/textures/
 training/covers/
 training/restore_data/
+training/restore_data_low/
 training/restore_runs/
 training/*.log
 training/*.pt

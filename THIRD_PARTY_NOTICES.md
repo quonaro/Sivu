@@ -24,15 +24,30 @@ synthetic + openly licensed Sivu dataset.
 ### `public/models/ppocrv6_tiny_det.onnx`,
 
 `public/models/ppocrv6_tiny_rec_cyrillic.onnx`,
+`public/models/ppocrv6_small_rec_cyrillic.onnx`,
 `public/models/ppocrv6_tiny_rec_cyrillic_dict.json`
 
-**PP-OCRv6** text detector and Cyrillic recognizer from **PaddleOCR** —
-Apache-2.0, Copyright (c) 2020 PaddlePaddle Authors.
+**PP-OCRv6** text detector and Cyrillic recognizers (tiny and small, sharing
+one dictionary) from **PaddleOCR / Metrika Labs** — Apache-2.0, Copyright (c)
+2020 PaddlePaddle Authors.
 
 ### `public/models/u2netp.onnx`
 
 **U²-Net (U2NetP)** salient object detection model — Apache-2.0,
 Copyright (c) 2020 Xuebin Qin, The University of Alberta.
+
+### `public/models/sivu-cover-restore.onnx`
+
+A tiny residual cover-restoration network (width 12 NAFNet variant, ~1.03M
+parameters) trained by Sivu on synthetic photo degradations of clean book
+covers.
+
+- Architecture: **NAFNet** (SimpleGate / NAFBlock / LayerNorm2d) from
+  megvii-research/NAFNet — MIT, Copyright (c) 2022 megvii-model (see
+  `public/licenses/MIT-NAFNet.txt`).
+- Weights are Sivu's own (trained from scratch); they are distributed under
+  MIT. The training covers fetched locally by `training/fetch_covers.py`
+  (Open Library Covers) are not redistributed with the app.
 
 ## JavaScript / native dependencies
 
@@ -61,6 +76,8 @@ MIT/BSD/Apache-2.0 licenses.
   Object Detectors", arXiv:2212.07784) — Apache-2.0 implementation in
   OpenMMLab repositories.
 - **PaddleOCR** — Apache-2.0.
+- **NAFNet** (megvii-research/NAFNet, block design used by
+  `training/restore_arch.py`) — MIT, Copyright (c) 2022 megvii-model.
 - **PyTorch / torchvision** — BSD-3-Clause / BSD-2-Clause.
 - **OpenCV**, **Pillow**, **NumPy**, **ONNX**, **onnxsim**, **onnxruntime** —
   Apache-2.0 / HPND / BSD-3-Clause / MIT respectively; see upstream packages
@@ -75,6 +92,11 @@ MIT/BSD/Apache-2.0 licenses.
   attribution in `training/real/attribution.json`; they are **not**
   distributed with the app or repository. Licenses are CC0 / Public Domain /
   CC BY / CC BY-SA as recorded per file.
+- Clean cover images fetched locally by `training/fetch_covers.py` from
+  Open Library Covers for cover-restoration training are stored in
+  `training/covers/` (gitignored); the downloaded images and their
+  synthetic degraded pairs in `training/restore_data/` are **not**
+  distributed with the app or repository.
 - Demo book covers in `public/demo/covers/` are thumbnails downloaded from
   Open Library for the built-in demo library only; they are not part of the
   trained model's redistributed assets and should be replaced if the demo is
