@@ -39,9 +39,11 @@ const stage = ref<HTMLElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const stream = ref<MediaStream | null>(null)
 const cameraError = ref<CameraErrorReason | null>(null)
-// The camera briefly delivers static placeholder frames while it warms up;
-// keep the video hidden until real, changing frames arrive.
+// The stream is attached and playing: the preview is visible. A static
+// placeholder can still show for a moment, so live frames are tracked
+// separately and only they unlock detection and the shutter.
 const videoReady = ref(false)
+const cameraLive = ref(false)
 // True while the cover-restoration model is running on a freshly cropped cover.
 const restoring = ref(false)
 
@@ -144,12 +146,35 @@ function sampleVideoFrame(): Uint8ClampedArray | null {
   return ctx.getImageData(0, 0, 32, 32).data
 }
 
+let detectorWarm = false
+let restoreWarm = false
+
+// Start loading the models only after the camera screen has painted (or the
+// camera failed and the gallery path is the only one left). On Android their
+// WASM work runs in ORT's proxy worker / the restore worker, but warming them
+// while the screen is still appearing still competes for CPU and storage I/O.
+function warmDetector() {
+  if (detectorWarm) return
+  detectorWarm = true
+  void preloadDetector(store.settings.detectModel)
+}
+
+// Restore is only needed after the shutter and crop, so it waits for the live
+// preview instead of competing with camera start-up.
+function warmRestore() {
+  if (restoreWarm) return
+  restoreWarm = true
+  void preloadRestore()
+}
+
 async function startCamera() {
   stopCamera()
   cameraError.value = null
   const result = await openCamera()
   if (!result.ok) {
     cameraError.value = result.reason
+    warmDetector()
+    warmRestore()
     return
   }
   // Left the capture step while the camera was warming up: release it.
@@ -168,9 +193,15 @@ async function startCamera() {
     // preview visible, so it must not be reported as a camera error.
     await video.value.play().catch(() => undefined)
   }
+  if (step.value !== 'capture' || stream.value !== result.stream) return
+  // Show the preview as soon as the stream plays instead of blocking it on
+  // the placeholder-frame check; live frames only gate the shutter/detection.
+  videoReady.value = true
+  warmDetector()
   await waitForLiveFrames(sampleVideoFrame)
   if (step.value === 'capture' && stream.value === result.stream) {
-    videoReady.value = true
+    cameraLive.value = true
+    warmRestore()
     tracker.reset()
     detectOnce()
     scheduleDetect()
@@ -182,6 +213,7 @@ function stopCamera() {
   unwatchTrack = null
   stopDetect()
   videoReady.value = false
+  cameraLive.value = false
   detected.value = null
   snapped.value = null
   for (const track of stream.value?.getTracks() ?? []) track.stop()
@@ -190,10 +222,6 @@ function stopCamera() {
 
 onMounted(() => {
   if (step.value === 'capture') void startCamera()
-  // Warm the selected model while the live preview settles, so the first
-  // shutter press does not wait for WebGPU shaders / WASM JIT.
-  void preloadDetector(store.settings.detectModel)
-  void preloadRestore()
   // Rotation doesn't recreate the activity, so re-assert the bar style after
   // the native config-change fallback runs.
   window.addEventListener('resize', refreshSystemBars)
@@ -583,7 +611,7 @@ function close() {
         </template>
       </div>
       <ScanCaptureControls
-        :can-shoot="!cameraError && videoReady"
+        :can-shoot="!cameraError && videoReady && cameraLive"
         :show-find="canFind"
         @gallery="openGallery"
         @capture="capture"

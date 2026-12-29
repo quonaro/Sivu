@@ -365,6 +365,32 @@ describe('ScanView capture flow', () => {
     expect(mocks.preloadDetector).toHaveBeenCalledWith('sivu')
   })
 
+  it('shows the camera preview before live frames arrive and gates the shutter on them', async () => {
+    mocks.store.settings.detectModel = 'sivu'
+    let release: () => void = () => {}
+    mocks.waitForLiveFrames.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    const wrapper = await mountScan()
+    const video = wrapper.find('.scan__video')
+    expect(video.exists()).toBe(true)
+    expect((video.element as HTMLElement).style.display).not.toBe('none')
+    expect(wrapper.find('.scan__starting').exists()).toBe(false)
+    expect(wrapper.find('.scan__shutter').attributes('disabled')).toBeDefined()
+    expect(mocks.preloadDetector).toHaveBeenCalledWith('sivu')
+    expect(mocks.preloadRestore).not.toHaveBeenCalled()
+
+    release()
+    await flushPromises()
+    await nextTick()
+
+    expect(wrapper.find('.scan__shutter').attributes('disabled')).toBeUndefined()
+    expect(mocks.preloadRestore).toHaveBeenCalled()
+  })
+
   it('uses the cover-aware detector path for every profile like photo replacement', async () => {
     mocks.store.settings.detectModel = 'speed'
     const wrapper = await mountScan()

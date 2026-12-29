@@ -279,6 +279,10 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
   faces, physical sizes), search, cabinet create/rename/delete, add shelf rows,
   book move (drag with a mouse or immediate press-drag on touch/pen, shelf select in
   the book sheet).
+- Scanner open: the preview shows as soon as the camera stream plays; live
+  frames only gate detection/shutter (`cameraLive`). Model warm-up starts after
+  the preview is visible, and on Android ORT's WASM proxy worker keeps session
+  creation/inference off the UI thread (dedicated `ort` chunk; ADR 0047).
 - Add flow: camera or gallery → the book outline is highlighted automatically
   in the live preview (spine, front or back cover); the photo is taken only on
   the shutter button → the crop starts on the highlighted rect (the models

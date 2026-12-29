@@ -30,6 +30,18 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep ONNX Runtime in its own chunk. With the WASM proxy enabled on
+        // Android, ORT spawns a module worker from its own `import.meta.url`;
+        // a shared app bundle would boot the whole app inside that worker.
+        manualChunks(id) {
+          if (id.includes('/node_modules/') && id.includes('onnxruntime')) return 'ort'
+        },
+      },
+    },
+  },
   server: {
     allowedHosts: true,
     host: '0.0.0.0',

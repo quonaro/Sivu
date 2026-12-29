@@ -106,4 +106,14 @@ describe('waitForLiveFrames', () => {
     await waitForLiveFrames(sample, { interval: 1, timeout: 2 })
     expect(sample).toHaveBeenCalledTimes(2)
   })
+
+  it('stops waiting quickly on a still scene with the default timeout', async () => {
+    vi.useFakeTimers()
+    const sample = vi.fn(() => [10, 10, 10, 10])
+    const done = waitForLiveFrames(sample)
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(done).resolves.toBeUndefined()
+    expect(sample.mock.calls.length).toBeLessThanOrEqual(12)
+    vi.useRealTimers()
+  })
 })

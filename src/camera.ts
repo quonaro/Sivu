@@ -80,12 +80,12 @@ export interface LiveFrameOptions {
 /**
  * Resolves once two consecutive samples differ, i.e. real camera frames are
  * flowing instead of the static placeholder some Android cameras show while
- * they warm up. Also resolves on timeout so a perfectly still scene is never
- * hidden forever.
+ * they warm up. Also resolves on a short timeout so a perfectly still scene
+ * (whose downscaled frames barely differ) never keeps the shutter locked.
  */
 export function waitForLiveFrames(
   sample: () => ArrayLike<number> | null,
-  { interval = 120, timeout = 2000, threshold = 1 }: LiveFrameOptions = {},
+  { interval = 80, timeout = 800, threshold = 1 }: LiveFrameOptions = {},
 ): Promise<void> {
   const maxTicks = Math.max(1, Math.ceil(timeout / interval))
   return new Promise((resolve) => {

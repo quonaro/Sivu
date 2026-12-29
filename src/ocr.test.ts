@@ -52,11 +52,13 @@ const ort = vi.hoisted(() => {
     },
   }
 
-  return { state, FakeTensor, InferenceSession }
+  const wasmEnv = { wasmPaths: '', numThreads: 1, proxy: false }
+
+  return { state, wasmEnv, FakeTensor, InferenceSession }
 })
 
 vi.mock('onnxruntime-web/webgpu', () => ({
-  env: { wasm: { wasmPaths: '', numThreads: 1 } },
+  env: { wasm: ort.wasmEnv },
   Tensor: ort.FakeTensor,
   InferenceSession: ort.InferenceSession,
 }))
@@ -71,6 +73,7 @@ beforeEach(() => {
   ort.state.createCalls = 0
   ort.state.runCalls = 0
   ort.state.failCreate = 0
+  ort.wasmEnv.proxy = false
   vi.resetModules()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     drawImage: vi.fn(),
@@ -116,5 +119,24 @@ describe('OCR model cold start', () => {
     await expect(ocr.detectBook(source, 640, 480)).rejects.toThrow('model offline')
     await expect(ocr.detectBook(source, 640, 480)).resolves.toBeNull()
     expect(ort.state.createCalls).toBe(2)
+  })
+
+  it('runs WASM inference through the proxy worker on Android', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/159 Mobile',
+    )
+    const ocr = await import('./ocr')
+
+    await ocr.preloadDetector('sivu')
+
+    expect(ort.wasmEnv.proxy).toBe(true)
+  })
+
+  it('keeps direct WASM/WebGPU sessions on desktop', async () => {
+    const ocr = await import('./ocr')
+
+    await ocr.preloadDetector('sivu')
+
+    expect(ort.wasmEnv.proxy).toBe(false)
   })
 })

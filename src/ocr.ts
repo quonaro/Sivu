@@ -136,6 +136,12 @@ function configureOrt() {
   const cores = navigator.hardwareConcurrency || 1
   ort.env.wasm.numThreads =
     typeof SharedArrayBuffer === 'undefined' ? 1 : Math.max(1, Math.min(4, cores))
+  // Mobile WebViews have no usable WebGPU (ADR 0031), so every model runs on
+  // WASM on the JS thread: creating the 22 MB Sivu session and its warm-up run
+  // froze the scanner while it opened. ORT's proxy worker moves session create
+  // and inference off the UI thread on those platforms; desktop keeps the
+  // direct path because WebGPU is fast there.
+  ort.env.wasm.proxy = !allowWebGpu(navigator.userAgent)
 }
 
 /**
