@@ -8,7 +8,7 @@ crop, so glare/fade/colour/lighting are fixed while text stays sharp. Training
 on 64x96 pairs is small enough to converge on CPU as well as CUDA.
 
 Usage:
-    training/.venv/bin/python training/train_restore.py --steps 12000 --batch 8
+    training/.venv/bin/python training/train_restore.py --steps 30000 --batch 32
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=12000)
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--width", type=int, default=8)
+    parser.add_argument("--width", type=int, default=12)
     parser.add_argument("--middle", type=int, default=2)
     parser.add_argument("--blocks", type=str, default="1,1,1,1")
     parser.add_argument("--val-every", type=int, default=1000)

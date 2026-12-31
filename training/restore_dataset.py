@@ -9,7 +9,7 @@ defocus/smear, noise and JPEG compression. Pairs are saved as JPEG under
 ``training/restore_data/{clean,degraded}/``.
 
 Usage:
-    python training/restore_dataset.py --count 4500 --val 300
+    python training/restore_dataset.py --count 6200 --val 400
 """
 
 from __future__ import annotations
@@ -37,12 +37,19 @@ W, H = 384, 576
 
 def load_candidates() -> list[Path]:
     paths: list[Path] = []
+    indexed: set[str] = set()
     index = COVERS / "attribution.json"
     if index.exists():
         ids = [int(k) for k in json.loads(index.read_text())]
-        paths.extend(COVERS / f"{cid}.jpg" for cid in ids if (COVERS / f"{cid}.jpg").exists())
-    if not paths:
-        paths.extend(sorted(COVERS.glob("*.jpg")))
+        for cid in ids:
+            path = COVERS / f"{cid}.jpg"
+            if path.exists():
+                paths.append(path)
+                indexed.add(f"{cid}.jpg")
+    # Extra covers downloaded in the same pass beyond the indexed limit.
+    for path in sorted(COVERS.glob("*.jpg")):
+        if path.name not in indexed:
+            paths.append(path)
     paths.extend(sorted(DEMO.glob("*.webp")))
     return paths
 
@@ -175,8 +182,8 @@ def degrade(batch: torch.Tensor, gen: torch.Generator, device: str) -> torch.Ten
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--count", type=int, default=4500)
-    parser.add_argument("--val", type=int, default=300)
+    parser.add_argument("--count", type=int, default=6200)
+    parser.add_argument("--val", type=int, default=400)
     parser.add_argument("--seed", type=int, default=11)
     args = parser.parse_args()
 

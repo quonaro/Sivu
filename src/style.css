@@ -3949,6 +3949,23 @@ body:has(.drag-ghost) {
   text-align: center;
 }
 
+.sheet__enhance {
+  align-self: center;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sheet__enhance:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .scan__sheet > .book-photo-hint {
   margin-bottom: 12px;
 }

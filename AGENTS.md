@@ -198,13 +198,19 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
   parity tests; `rtmdet.ts` decodes our own RTMDet-R-tiny book detector
   (Apache-2.0) and `obb.ts` holds shared rotated-box/NMS helpers, `quad.ts`
   fits/snaps the crop quadrilateral, `mask.ts` picks the saliency region
-- `src/restore.ts` + `src/restoreWorker.ts` — on-device cover restoration:
-  tiny NAFNet ONNX model (`public/models/sivu-cover-restore.onnx`, ~0.46M
-  params, ~1.9 MB) in a dedicated worker on onnxruntime-web (WebGPU→WASM).
-  The model predicts the restored 64×96 cover; `output − input` is upsampled
-  and added to the classic-normalised full-res crop (≤1280 px). Any failure
-  returns null so that crop is kept; `preloadRestore()` warms it on the scan
-  screen
+- `src/restore.ts` + `src/restoreWorker.ts` — on-device cover and spine
+  restoration: tiny NAFNet ONNX model (`public/models/sivu-cover-restore.onnx`,
+  ~1.03M params, ~4.25 MB) in a dedicated worker on onnxruntime-web
+  (WebGPU→WASM). The model predicts the restored 64×96 cover; `output − input`
+  is upsampled and added to the classic-normalised full-res crop (≤1280 px);
+  spines are letterboxed preserving aspect and only their centred strip
+  residual is applied. Any failure returns null so that crop is kept;
+  `preloadRestore()` warms it on the scan screen
+- `src/harmonize.ts` — cross-side brightness/white-balance alignment for
+  front/spine/back photos (bounded gains from midtone luma and bright neutral
+  pixels, no re-encode when already matched); `src/scanPhotos.ts` and
+  `src/bookPhotos.ts` wire restoration, replacement alignment and the book
+  sheet action
 - `training/` — local dataset generator, real-photo fetch (`fetch_wikimedia.py`,
   `fetch_photos.py`), labeler, RTMDet-R-tiny fine-tune (`train_rtmdet_r.py`,
   `rtmdet_r_tiny_sivu.py`) and ONNX export (`export_rtmdet_r_onnx.py`);
@@ -295,11 +301,15 @@ system settings (`openInstallSettings`). Works only for sideloaded distribution
 - 3D book preview on confirm: scanned spine texture, tap front/back cover to
   take a photo (stored as `cover` / `coverBack`), orbit with inertia, pinch
   zoom + pan, wheel zoom, reset view, 2D fallback without WebGL.
-- Cover restoration: every crop gets the conservative classic pass (mild
-  contrast/saturation/sharpen); front/back covers then run the tiny NAFNet
-  model once (progress overlay «Улучшаем обложку…», WebGPU→WASM, falls back to
-  the classic crop on failure/timeout). Spines keep the classic pass only; the
-  original photo is not stored. See ADR 0046.
+- Cover and spine restoration: every crop gets the conservative classic pass
+  (mild contrast/saturation/sharpen); covers and spines then run the tiny
+  NAFNet model (progress overlay «Улучшаем фото…», WebGPU→WASM, falls back to
+  the classic crop on failure/timeout), with spines letterboxed preserving
+  aspect. Saving a book harmonizes brightness/white balance across the
+  available front/spine/back photos, and replacing a side matches it to the
+  stored sides. The book sheet action «Улучшить фото» re-runs spine restoration
+  and side alignment for existing books; the original photo is not stored.
+  See ADR 0046 and 0048.
 - Book sheet: status, progress, page count, physical size (width × height ×
   thickness, mm), shelf, quotes, delete, plus a tappable preview that opens
   the 3D book viewer with size-aware geometry and front/back cover photos.

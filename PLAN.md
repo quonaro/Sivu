@@ -369,3 +369,19 @@ ISBN-10/13 с проверкой контрольной цифры, `useScanLook
 - **Проверка:** `pnpm test`, `pnpm test:go`, `pnpm typecheck`, `pnpm lint`,
   `pnpm build`; браузерная проверка `restoreCover` через CDP на dev-сервере
   :7358 пройдена (warm 50–100 мс).
+
+### Продолжение обучения (2026-12-31)
+
+- NVIDIA RTX 4060 снова появилась; датасет расширен до **6200 пар** (6544
+  обложек в `training/covers/`, из них 6200 валидных; split train 5786 / val
+  414), `training/restore_dataset.py` теперь берёт и обложки сверх индекса.
+- Обучена модель **width 12** (1.03M параметров, ONNX **4.25 МБ**) на 30 000
+  шагов при batch 32 на CUDA (~16 мин), L1 + 0.2·SSIM, warmup + cosine.
+  Валидация: low-res PSNR 19.86 → **21.09 дБ** (SSIM 0.909), full-res (24
+  val-пары): raw 18.07 → B 17.82 → **restored 21.65 дБ** (старая width 8 на
+  тех же парах — 21.23). Модель `public/models/sivu-cover-restore.onnx`
+  обновлена; вход/выход прежние 64×96, рантайм (`src/restore.ts` /
+  `restoreWorker.ts`) менять не пришлось. Документация и дефолты скриптов
+  обновлены (`training/README.md`, ADR 0046, `THIRD_PARTY_NOTICES.md`,
+  `AGENTS.md`). Чекпоинт width 8 сохранён локально в
+  `training/restore_runs/stage1_backup/`.

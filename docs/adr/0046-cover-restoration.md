@@ -40,8 +40,8 @@ that way, so the restoration has to work from the user's photo.
   luma, and a clamped (±10 levels) luminance unsharp mask. No global glare
   baseline, no per-cell chroma borrowing, no local lighting flattening. Integer
   arithmetic in TS and Go with a shared parity fixture.
-- **C — `sivu-cover-restore.onnx`**: a width-8 NAFNet variant (1 block per
-  encoder/decoder level, 2 middle blocks, ~0.46M parameters, ~1.9 MB fp32),
+- **C — `sivu-cover-restore.onnx`**: a width-12 NAFNet variant (1 block per
+  encoder/decoder level, 2 middle blocks, ~1.03M parameters, ~4.25 MB fp32),
   static input `1×3×96×64` (a 2:3 cover downscaled to 64×96), RGB in `[0,1]`,
   residual output (`out = input + correction`). Architecture follows
   MIT-licensed NAFNet (megvii-research/NAFNet); down/up-sampling uses Conv2d /
@@ -71,10 +71,13 @@ that way, so the restoration has to work from the user's photo.
 
 ## Consequences
 
-- Measured on 24 full-resolution validation pairs: PSNR 18.03 dB degraded →
-  17.64 dB classic B → 21.49 dB with the learned residual; low-res validation
-  PSNR 18.44 → 21.33 dB (SSIM 0.9063). In the Chrome test harness a warm
-  `restoreCover` call takes ~50–100 ms (first session load ~0.8–1.5 s).
+- After the GPU returned, the model was re-trained on an expanded split (6200
+  synthetic pairs, width-12 NAFNet, 30k steps, CUDA): on 64 low-res validation
+  pairs PSNR 19.86 → 21.09 dB (SSIM 0.909); on 24 full-resolution validation
+  pairs PSNR 18.07 dB degraded → 17.82 dB classic B → 21.65 dB restored
+  (the previous width-8 model scored 21.23 dB on the same pairs). In the
+  Chrome test harness a warm `restoreCover` call takes ~50–150 ms (first
+  session load under a second).
 - Scanned covers get visible glare/fade/light cleanup without breaking
   design colours; spines and unsupported devices still get the safe B pass.
 - Slightly larger web bundle (~4.2 MB model, lazy-loaded only when the scanner

@@ -16,6 +16,12 @@ import {
 } from '../store'
 import BookSheet from './BookSheet.vue'
 
+const photoMocks = vi.hoisted(() => ({
+  enhanceBookPhotos: vi.fn(),
+}))
+
+vi.mock('../bookPhotos', () => ({ enhanceBookPhotos: photoMocks.enhanceBookPhotos }))
+
 class MemoryRowStore implements RowStore {
   private data = new Map<string, Map<string, { id: string }>>()
 
@@ -419,6 +425,52 @@ describe('BookSheet page color', () => {
     await flushPromises()
     expect(document.body.querySelector('.book-pages')).toBeNull()
     expect(button?.textContent?.trim()).toBe('Белые')
+  })
+})
+
+describe('BookSheet photo enhancement', () => {
+  it('enhances stored photos from the sheet action and saves the result', async () => {
+    const book = await addOrThrow({
+      title: 'Книга',
+      cover: 'data:image/jpeg;base64,cover',
+      spine: 'data:image/jpeg;base64,spine',
+    })
+    store.activeBookId = book.id
+    photoMocks.enhanceBookPhotos.mockReset()
+    photoMocks.enhanceBookPhotos.mockResolvedValue({
+      cover: 'data:image/jpeg;base64,cover2',
+      coverBack: 'data:image/jpeg;base64,back2',
+      spine: 'data:image/jpeg;base64,spine2',
+      changed: true,
+    })
+    shell = mount(BookSheet, {
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const button = document.body.querySelector<HTMLButtonElement>('.sheet__enhance')
+    expect(button?.textContent?.trim()).toBe('Улучшить фото')
+    expect(photoMocks.enhanceBookPhotos).not.toHaveBeenCalled()
+    button?.click()
+    await flushPromises()
+
+    expect(photoMocks.enhanceBookPhotos).toHaveBeenCalledWith(book)
+    expect(book.cover).toBe('data:image/jpeg;base64,cover2')
+    expect(book.coverBack).toBe('data:image/jpeg;base64,back2')
+    expect(book.spine).toBe('data:image/jpeg;base64,spine2')
+    expect(button?.disabled).toBe(false)
+  })
+
+  it('hides the action when the book has no photos', async () => {
+    const book = await addOrThrow({ title: 'Без фото' })
+    store.activeBookId = book.id
+    shell = mount(BookSheet, {
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(document.body.querySelector('.sheet__enhance')).toBeNull()
   })
 })
 

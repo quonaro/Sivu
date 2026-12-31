@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { matchScore, rankMetadata } from './bookMatch'
 import { sizeWithThicknessFromPages } from './bookSize'
 import { downloadCover } from './cover'
+import { harmonizeSides } from './harmonize'
 import { lookupByISBN, searchBooks, toISBN13, type Metadata } from './metadata'
 import { findISBN13 } from './isbnText'
 import { recognizeCover, recognizeSpine } from './ocr'
@@ -200,15 +201,20 @@ export function useScanLookup() {
       return
     }
     await pendingCoverLoad
+    const sides = await harmonizeSides({
+      cover: coverUrl.value || undefined,
+      coverBack: coverBack.value || undefined,
+      spine: spine || undefined,
+    })
     const saved = await addBook({
       title: form.title,
       author: form.author || undefined,
       isbn13: form.isbn ? (toISBN13(form.isbn) ?? undefined) : undefined,
       pages: form.pages,
       size: bookSize.value,
-      spine: spine || undefined,
-      cover: coverUrl.value || undefined,
-      coverBack: coverBack.value || undefined,
+      spine: sides.spine || undefined,
+      cover: sides.cover || undefined,
+      coverBack: sides.coverBack || undefined,
       status: status.value,
     })
     if (saved === null) return

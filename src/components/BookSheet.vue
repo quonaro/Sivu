@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { enhanceBookPhotos } from '../bookPhotos'
 import {
   BOOK_SIZE_LIMITS,
   normalizeBookSize,
@@ -34,6 +35,7 @@ const { t } = useI18n()
 
 const statusOptions = useStatusOptions()
 const confirmDelete = ref(false)
+const enhancingPhotos = ref(false)
 const materialOpen = ref(false)
 const pageColorOpen = ref(false)
 const cabinetOpen = ref(false)
@@ -167,6 +169,28 @@ function pickSpine() {
   openPhotoScanner('spine')
 }
 
+const hasPhotos = computed(() =>
+  Boolean(activeBook.value?.cover || activeBook.value?.coverBack || activeBook.value?.spine),
+)
+
+async function enhancePhotos() {
+  const book = activeBook.value
+  if (!book || enhancingPhotos.value) return
+  enhancingPhotos.value = true
+  try {
+    const next = await enhanceBookPhotos(book)
+    if (next.changed) {
+      await updateBook(book.id, {
+        cover: next.cover,
+        coverBack: next.coverBack,
+        spine: next.spine,
+      })
+    }
+  } finally {
+    enhancingPhotos.value = false
+  }
+}
+
 async function deleteBook() {
   if (!activeBook.value) return
   await removeBook(activeBook.value.id)
@@ -193,6 +217,15 @@ async function deleteBook() {
           @pick-spine="pickSpine"
         />
         <BookPhotoHint />
+        <button
+          v-if="hasPhotos"
+          type="button"
+          class="sheet__enhance"
+          :disabled="enhancingPhotos"
+          @click="enhancePhotos"
+        >
+          {{ enhancingPhotos ? t('book.enhancingPhotos') : t('book.enhancePhotos') }}
+        </button>
       </div>
 
       <header class="sheet__head">

@@ -26,7 +26,11 @@ const mocks = vi.hoisted(() => ({
   recognizeCover: vi.fn(),
   preloadDetector: vi.fn(() => Promise.resolve()),
   restoreCover: vi.fn(async (): Promise<string | null> => null),
+  restoreSpine: vi.fn(async (): Promise<string | null> => null),
   preloadRestore: vi.fn(() => Promise.resolve()),
+  bookById: vi.fn(
+    (): { cover?: string; coverBack?: string; spine?: string } | undefined => undefined,
+  ),
   syncScanBars: vi.fn(),
   restoreThemeBars: vi.fn(),
   syncCropBars: vi.fn(),
@@ -63,6 +67,7 @@ vi.mock('../metadata', () => ({
 vi.mock('../store', () => ({
   addBook: mocks.addBook,
   updateBook: mocks.updateBook,
+  bookById: mocks.bookById,
   store: mocks.store,
 }))
 vi.mock('../engine/detect', () => ({
@@ -78,6 +83,7 @@ vi.mock('../ocr', () => ({
 }))
 vi.mock('../restore', () => ({
   restoreCover: mocks.restoreCover,
+  restoreSpine: mocks.restoreSpine,
   preloadRestore: mocks.preloadRestore,
 }))
 vi.mock('../theme', async () => {
@@ -127,6 +133,8 @@ beforeEach(() => {
   mocks.recognizeSpine.mockResolvedValue(null)
   mocks.recognizeCover.mockResolvedValue(null)
   mocks.restoreCover.mockResolvedValue(null)
+  mocks.restoreSpine.mockResolvedValue(null)
+  mocks.bookById.mockReturnValue(undefined)
   mocks.store.settings.detectModel = 'balanced'
   mocks.store.settings.renderQuality = 'high'
   mocks.store.settings.coverQuality = 'low'
@@ -600,8 +608,9 @@ describe('ScanView capture flow', () => {
     )
   })
 
-  it('skips cover restoration for spine scans', async () => {
+  it('restores a scanned spine without calling the cover path', async () => {
     mocks.detect.mockReturnValue(null)
+    mocks.restoreSpine.mockResolvedValueOnce('data:image/jpeg;base64,restored-spine')
     const wrapper = await mountScan()
     await vi.advanceTimersByTimeAsync(750)
     await flushPromises()
@@ -612,8 +621,9 @@ describe('ScanView capture flow', () => {
     await flushPromises()
     await nextTick()
     expect(mocks.restoreCover).not.toHaveBeenCalled()
+    expect(mocks.restoreSpine).toHaveBeenCalledWith('data:image/jpeg;base64,shot')
     expect(wrapper.findComponent({ name: 'Book3D' }).props('spine')).toBe(
-      'data:image/jpeg;base64,shot',
+      'data:image/jpeg;base64,restored-spine',
     )
   })
 

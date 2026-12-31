@@ -166,6 +166,76 @@ describe('cover restoration', () => {
     expect(await restoreCover('data:image/jpeg;base64,shot')).toBeNull()
   })
 
+  it('letterboxes a spine strip into the 64x96 model input by edge replication', async () => {
+    const { packSpineInput, spineStripWidth, RESTORE_HEIGHT, RESTORE_WIDTH } = await import(
+      './restore'
+    )
+    expect(spineStripWidth(120, 960)).toBe(12)
+    expect(spineStripWidth(640, 480)).toBe(RESTORE_WIDTH)
+    expect(spineStripWidth(1, 1000)).toBe(1)
+
+    const lw = 16
+    const rgba = new Uint8ClampedArray(lw * RESTORE_HEIGHT * 4)
+    for (let x = 0; x < lw; x++) {
+      for (let y = 0; y < RESTORE_HEIGHT; y++) {
+        const j = (y * lw + x) * 4
+        rgba[j] = x * 10
+        rgba[j + 1] = x * 10
+        rgba[j + 2] = x * 10
+        rgba[j + 3] = 255
+      }
+    }
+    const packed = packSpineInput(rgba, lw)
+    const plane = RESTORE_WIDTH * RESTORE_HEIGHT
+    const offset = (RESTORE_WIDTH - lw) / 2
+    // Left padding replicates the first column; the right padding the last.
+    expect(packed[offset - 1] * 255).toBeCloseTo(0, 4)
+    expect(packed[offset + 3] * 255).toBeCloseTo(30, 4)
+    expect(packed[offset + lw] * 255).toBeCloseTo(150, 4)
+    expect(packed[plane + offset + 3] * 255).toBeCloseTo(30, 4)
+    expect(packed[2 * plane + offset + 3] * 255).toBeCloseTo(30, 4)
+  })
+
+  it('clamps the spine residual and samples only the strip region', async () => {
+    const { applySpineResidual, RESTORE_HEIGHT, RESTORE_WIDTH, SPINE_RESIDUAL_LIMIT } =
+      await import('./restore')
+    const width = 32
+    const height = 128
+    const rgba = new Uint8ClampedArray(width * height * 4)
+    rgba.fill(100)
+    for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255
+    const residual = new Float32Array(3 * RESTORE_WIDTH * RESTORE_HEIGHT)
+    residual.fill(1)
+    const out = applySpineResidual(rgba, width, height, residual, 8)
+    const delta = Math.round(SPINE_RESIDUAL_LIMIT * 255)
+    expect(out[0]).toBe(100 + delta)
+    expect(out[3]).toBe(255)
+    const alphaOut = applySpineResidual(rgba, width, height, residual.fill(Number.NaN), 8)
+    expect(alphaOut[0]).toBe(100)
+  })
+
+  it('restores a spine through the worker', async () => {
+    const { restoreSpine } = await import('./restore')
+    const restored = await restoreSpine('data:image/jpeg;base64,spine')
+    expect(restored).toBe('data:image/jpeg;base64,restored')
+    expect(MockWorker.instances).toHaveLength(1)
+    expect(helpers.decodeImage).toHaveBeenCalledWith('data:image/jpeg;base64,spine')
+  })
+
+  it('returns null when spine restoration fails', async () => {
+    const { restoreSpine } = await import('./restore')
+    const original = MockWorker.prototype.postMessage
+    MockWorker.prototype.postMessage = function (this: MockWorker, message, transfer) {
+      this.fail = true
+      original.call(this, message, transfer)
+    }
+    try {
+      expect(await restoreSpine('data:image/jpeg;base64,spine')).toBeNull()
+    } finally {
+      MockWorker.prototype.postMessage = original
+    }
+  })
+
   it('preloads the model with a warm-up message', async () => {
     const { preloadRestore } = await import('./restore')
     await expect(preloadRestore()).resolves.toBeUndefined()

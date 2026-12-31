@@ -112,7 +112,7 @@ training/.venv-mmrotate/bin/python training/train_rtmdet_r.py
 
 Модель для экрана подтверждения: чистит блики/выцветание, выравнивает
 освещение, цвет, шум и размытие у сфотографированных обложек. Архитектура —
-маленький NAFNet (MIT, megvii-research/NAFNet) на ~0.46M параметров. Модель
+маленький NAFNet (MIT, megvii-research/NAFNet) на ~1.03M параметров. Модель
 работает с уменьшенной копией 64×96 и предсказывает гладкую поправку, которую
 приложение билинейно растягивает и добавляет к полноразмерному кропу, так что
 блики/свет/цвет исправляются, а мелкий текст остаётся резким. Вход модели —
@@ -124,15 +124,15 @@ training/.venv/bin/python training/fetch_covers.py --count 4500 --scan 7500
 
 # 2) пары clean/degraded: свет, тени, белые блики-круги, выцветание, каст,
 #    дефокус/смаз, шум, JPEG (полное разрешение 384x576)
-training/.venv/bin/python training/restore_dataset.py --count 4500 --val 300
+training/.venv/bin/python training/restore_dataset.py --count 6200 --val 400
 
 # 3) 64x96-пары для модели: degraded прогоняется через классическую
 #    нормализацию (как в приложении) и уменьшается
 training/.venv/bin/python training/restore_lowres.py
 
-# 4) обучение (CUDA, если доступна, иначе CPU; 12k шагов ~20 мин на CPU)
+# 4) обучение (CUDA автоматически, иначе CPU; ~16 мин на RTX 4060)
 training/.venv/bin/python training/train_restore.py \
-  --width 8 --middle 2 --steps 12000 --batch 8 --val-every 1000
+  --width 12 --middle 2 --steps 30000 --batch 32 --val-every 1000 --val-count 64
 
 # 5) экспорт и проверка паритета PyTorch ↔ ONNX
 training/.venv/bin/python training/export_restore_onnx.py \

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { store, updateBook } from '../store'
+import { bookById, store, updateBook } from '../store'
 import { appliedThemeMode, restoreThemeBars, syncScanBars } from '../theme'
 import { bookSizeFromSpine } from '../bookSize'
 import { openCamera, waitForLiveFrames, watchTrackEnd, type CameraErrorReason } from '../camera'
@@ -12,7 +12,8 @@ import { decodeImage, readFileAsDataURL } from '../imageFile'
 import { detectForPhoto } from '../scanCropDetect'
 import { useScanLookup } from '../useScanLookup'
 import { preloadDetector } from '../ocr'
-import { preloadRestore, restoreCover } from '../restore'
+import { preloadRestore } from '../restore'
+import { alignReplacement, enhancePhoto } from '../scanPhotos'
 import { AIM_QUAD, COVER_AIM_QUAD, usePhotoCrop } from '../usePhotoCrop'
 import type { PhotoSide } from '../types'
 import { quadBounds, type Quad } from '../warp'
@@ -414,13 +415,12 @@ async function onFile(event: Event) {
 
 // --- crop ------------------------------------------------------------------
 
-// Runs the learned restoration model on a cropped front/back cover; when the
-// model is unavailable (or fails) the classic-normalised photo is kept.
-async function enhanceCover(dataUrl: string): Promise<string> {
+// Runs the learned restoration model on a cropped side (cover or spine); when
+// the model is unavailable (or fails) the classic-normalised photo is kept.
+async function processPhoto(side: PhotoSide, dataUrl: string): Promise<string> {
   restoring.value = true
   try {
-    const restored = await restoreCover(dataUrl)
-    return restored || dataUrl
+    return await enhancePhoto(side, dataUrl)
   } finally {
     restoring.value = false
   }
@@ -435,7 +435,8 @@ async function finishCrop() {
   const result = await cropPhoto(photo.value)
   if (!result) return
   if (target) {
-    const dataUrl = target.side === 'spine' ? result.dataUrl : await enhanceCover(result.dataUrl)
+    const processed = await processPhoto(target.side, result.dataUrl)
+    const dataUrl = await alignReplacement(bookById(target.bookId), target.side, processed)
     const patch =
       target.side === 'front'
         ? { cover: dataUrl }
@@ -447,7 +448,7 @@ async function finishCrop() {
     return
   }
   if (coverScan) {
-    const cover = await enhanceCover(result.dataUrl)
+    const cover = await processPhoto(coverScan, result.dataUrl)
     editingCoverScan.value = null
     photo.value = ''
     setCoverPhoto(coverScan, cover)
@@ -458,7 +459,7 @@ async function finishCrop() {
   if (side !== 'spine') {
     // A scanned front/back cover becomes that face of the book instead of the
     // spine texture; the front cover also feeds title recognition.
-    const cover = await enhanceCover(result.dataUrl)
+    const cover = await processPhoto(side, result.dataUrl)
     setCoverPhoto(side, cover)
     step.value = 'confirm'
     if (side === 'front' && !form.title.trim()) {
@@ -466,7 +467,7 @@ async function finishCrop() {
     }
     return
   }
-  cropped.value = result.dataUrl
+  cropped.value = await processPhoto(side, result.dataUrl)
   spineSize.value = bookSizeFromSpine(result.width / result.height)
   editingSpine.value = false
   step.value = 'confirm'

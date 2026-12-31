@@ -17,6 +17,8 @@ const TIMEOUT_MS = 20000
 const MODEL_URL = '/models/sivu-cover-restore.onnx'
 /** Longest side of the restored cover stored in the book row. */
 const MAX_SIDE = 1280
+/** Safety cap for the spine residual, whose aspect is unlike the training covers. */
+export const SPINE_RESIDUAL_LIMIT = 0.35
 
 interface Pending {
   resolve: (output: Float32Array) => void
@@ -139,36 +141,38 @@ interface Axis {
   frac: Float32Array
 }
 
-function upsampleAxis(src: number, dst: number): Axis {
+/**
+ * Maps `dst` pixels onto a sub-range `[start, start + length)` of a low-res
+ * axis of size `size`; samples outside the sub-range touch its border.
+ */
+function mappedAxis(dst: number, start: number, length: number, size: number): Axis {
   const i0 = new Int32Array(dst)
   const i1 = new Int32Array(dst)
   const frac = new Float32Array(dst)
+  const loBound = Math.max(0, Math.min(size - 1, start))
+  const hiBound = Math.max(loBound, Math.min(size - 1, start + length - 1))
   for (let i = 0; i < dst; i++) {
-    const pos = ((i + 0.5) * src) / dst - 0.5
-    const clamped = pos < 0 ? 0 : pos > src - 1 ? src - 1 : pos
+    const pos = start + ((i + 0.5) * length) / dst - 0.5
+    const clamped = pos < loBound ? loBound : pos > hiBound ? hiBound : pos
     const lo = Math.floor(clamped)
     i0[i] = lo
-    i1[i] = Math.min(src - 1, lo + 1)
+    i1[i] = Math.min(hiBound, lo + 1)
     frac[i] = clamped - lo
   }
   return { i0, i1, frac }
 }
 
-/**
- * Adds a 64x96 smooth residual (RGB in [-1,1]) to full-resolution RGBA pixels
- * with bilinear sampling, returning a new opaque RGBA buffer.
- */
-export function applyResidual(
+function applyAxes(
   rgba: ArrayLike<number>,
   width: number,
   height: number,
   residual: Float32Array,
+  ax: Axis,
+  ay: Axis,
+  limit: number,
 ): Uint8ClampedArray {
   const lw = RESTORE_WIDTH
-  const lh = RESTORE_HEIGHT
-  const plane = lw * lh
-  const ax = upsampleAxis(lw, width)
-  const ay = upsampleAxis(lh, height)
+  const plane = lw * RESTORE_HEIGHT
   const out = new Uint8ClampedArray(width * height * 4)
   for (let y = 0; y < height; y++) {
     const y0 = ay.i0[y] * lw
@@ -185,11 +189,14 @@ export function applyResidual(
       const j = (y * width + x) * 4
       for (let c = 0; c < 3; c++) {
         const p = c * plane
-        const delta =
+        let delta =
           residual[p + y0 + x0] * w00 +
           residual[p + y0 + x1] * w10 +
           residual[p + y1 + x0] * w01 +
           residual[p + y1 + x1] * w11
+        if (!Number.isFinite(delta)) delta = 0
+        if (delta < -limit) delta = -limit
+        else if (delta > limit) delta = limit
         const value = Math.round(rgba[j + c] + delta * 255)
         out[j + c] = value < 0 ? 0 : value > 255 ? 255 : value
       }
@@ -197,6 +204,82 @@ export function applyResidual(
     }
   }
   return out
+}
+
+/**
+ * Adds a 64x96 smooth residual (RGB in [-1,1]) to full-resolution RGBA pixels
+ * with bilinear sampling, returning a new opaque RGBA buffer.
+ */
+export function applyResidual(
+  rgba: ArrayLike<number>,
+  width: number,
+  height: number,
+  residual: Float32Array,
+): Uint8ClampedArray {
+  return applyAxes(
+    rgba,
+    width,
+    height,
+    residual,
+    mappedAxis(width, 0, RESTORE_WIDTH, RESTORE_WIDTH),
+    mappedAxis(height, 0, RESTORE_HEIGHT, RESTORE_HEIGHT),
+    Number.POSITIVE_INFINITY,
+  )
+}
+
+/** Width of the spine strip in the 64x96 model input when its aspect is kept. */
+export function spineStripWidth(width: number, height: number): number {
+  if (width < 1 || height < 1) return 1
+  const fitted = Math.round((width * RESTORE_HEIGHT) / height)
+  return Math.max(1, Math.min(RESTORE_WIDTH, fitted))
+}
+
+/**
+ * Packs a narrow spine strip (RGBA, `stripWidth` x 96) into the model's NCHW
+ * 64x96 tensor, centring it and replicating its edge columns so the network
+ * sees continuous content instead of hard borders.
+ */
+export function packSpineInput(rgba: ArrayLike<number>, stripWidth: number): Float32Array {
+  const lw = Math.max(1, Math.min(RESTORE_WIDTH, stripWidth))
+  const offset = Math.floor((RESTORE_WIDTH - lw) / 2)
+  const plane = RESTORE_WIDTH * RESTORE_HEIGHT
+  const out = new Float32Array(3 * plane)
+  for (let x = 0; x < RESTORE_WIDTH; x++) {
+    const sx = Math.min(lw - 1, Math.max(0, x - offset))
+    for (let y = 0; y < RESTORE_HEIGHT; y++) {
+      const src = (y * lw + sx) * 4
+      const dst = y * RESTORE_WIDTH + x
+      out[dst] = rgba[src] / 255
+      out[plane + dst] = rgba[src + 1] / 255
+      out[2 * plane + dst] = rgba[src + 2] / 255
+    }
+  }
+  return out
+}
+
+/**
+ * Applies the model's smooth residual to a full-resolution spine, sampling
+ * only the centred strip region of the 64x96 prediction (with edge clamping
+ * and a conservative delta cap for this out-of-distribution aspect).
+ */
+export function applySpineResidual(
+  rgba: ArrayLike<number>,
+  width: number,
+  height: number,
+  residual: Float32Array,
+  stripWidth: number,
+): Uint8ClampedArray {
+  const lw = Math.max(1, Math.min(RESTORE_WIDTH, stripWidth))
+  const offset = Math.floor((RESTORE_WIDTH - lw) / 2)
+  return applyAxes(
+    rgba,
+    width,
+    height,
+    residual,
+    mappedAxis(width, offset, lw, RESTORE_WIDTH),
+    mappedAxis(height, 0, RESTORE_HEIGHT, RESTORE_HEIGHT),
+    SPINE_RESIDUAL_LIMIT,
+  )
 }
 
 /**
@@ -233,6 +316,53 @@ export async function restoreCover(dataUrl: string): Promise<string | null> {
     const output = await request(input)
     if (!output || output.length < 3 * RESTORE_WIDTH * RESTORE_HEIGHT) return null
     const restored = applyResidual(pixels, size.width, size.height, restoreResidual(output, input))
+    context.putImageData(new ImageData(restored, size.width, size.height), 0, 0)
+    return canvas.toDataURL('image/jpeg', 0.92)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Restores a narrow spine photo through the same 64x96 cover model: the spine
+ * is scaled to the model height and letterboxed with edge replication so its
+ * aspect is preserved, and only the centred strip of the residual is applied.
+ * Returns null on any failure so callers keep the classic-normalised photo.
+ */
+export async function restoreSpine(dataUrl: string): Promise<string | null> {
+  if (!dataUrl) return null
+  try {
+    const img = await decodeImage(dataUrl)
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null
+    const size = fitWithin(img.naturalWidth, img.naturalHeight, MAX_SIDE)
+    const canvas = document.createElement('canvas')
+    canvas.width = size.width
+    canvas.height = size.height
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) return null
+    context.drawImage(img, 0, 0, size.width, size.height)
+    const pixels = context.getImageData(0, 0, size.width, size.height).data
+
+    const lw = spineStripWidth(img.naturalWidth, img.naturalHeight)
+    const strip = document.createElement('canvas')
+    strip.width = lw
+    strip.height = RESTORE_HEIGHT
+    const stripContext = strip.getContext('2d', { willReadFrequently: true })
+    if (!stripContext) return null
+    stripContext.imageSmoothingEnabled = true
+    stripContext.imageSmoothingQuality = 'high'
+    stripContext.drawImage(img, 0, 0, lw, RESTORE_HEIGHT)
+    const input = packSpineInput(stripContext.getImageData(0, 0, lw, RESTORE_HEIGHT).data, lw)
+
+    const output = await request(input)
+    if (!output || output.length < 3 * RESTORE_WIDTH * RESTORE_HEIGHT) return null
+    const restored = applySpineResidual(
+      pixels,
+      size.width,
+      size.height,
+      restoreResidual(output, input),
+      lw,
+    )
     context.putImageData(new ImageData(restored, size.width, size.height), 0, 0)
     return canvas.toDataURL('image/jpeg', 0.92)
   } catch {

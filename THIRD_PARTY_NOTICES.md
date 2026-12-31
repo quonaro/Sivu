@@ -38,7 +38,7 @@ Copyright (c) 2020 Xuebin Qin, The University of Alberta.
 
 ### `public/models/sivu-cover-restore.onnx`
 
-A tiny residual cover-restoration network (width 8 NAFNet variant, ~0.46M
+A tiny residual cover-restoration network (width 12 NAFNet variant, ~1.03M
 parameters) trained by Sivu on synthetic photo degradations of clean book
 covers. It works on a 64×96 downscale and predicts a smooth correction for
 glare, faded print, lighting and colour cast that the app applies to the
